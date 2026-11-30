@@ -114,9 +114,10 @@ class HASSStatus:
             state_class = ""
             if msg.unit in ["W", "kW"]:
                 devclass = "power"
+                state_class = "measurement"
             elif msg.unit in ["Wh", "kWh", "MWh"]:
                 devclass = "energy"
-                state_class = "total"
+                state_class = "total_increasing"
             elif msg.unit == "A":
                 devclass = "current"
                 state_class = "measurement"

@@ -1,0 +1,1 @@
+Report power sensors as measurements and the lifetime energy counter as an increasing total in the HASS status module, so Home Assistant keeps their statistics and accepts the counter in its Energy dashboard (#765).
