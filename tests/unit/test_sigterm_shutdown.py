@@ -38,6 +38,26 @@ def hook(self, record):
 logging.Logger.callHandlers = hook
 """
 
+# SIGTERM arrives while the main thread is inside a logging hook, the first
+# time it logs TRIGGER. With SWALLOW the hook drops every exception, as
+# sentry_sdk's breadcrumb hook does.
+SIGTERM_WHILE_LOGGING = """
+import logging, os, signal, threading, time
+fired = []
+callHandlers = logging.Logger.callHandlers
+def hook(self, record):
+    try:
+        if TRIGGER in str(record.msg) and not fired and threading.current_thread() is threading.main_thread():
+            fired.append(1)
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(0.05)
+    except BaseException:
+        if not SWALLOW:
+            raise
+    return callHandlers(self, record)
+logging.Logger.callHandlers = hook
+"""
+
 
 def _free_port():
     with socket.socket() as s:
@@ -71,9 +91,12 @@ def _retarget(node, tmp):
     return node
 
 
-def _runThenSigterm(tmp_path, configure=None, settle=0.0):
+def _runThenSigterm(
+    tmp_path, configure=None, settle=0.0, prelude="", sig=signal.SIGTERM
+):
     """Boot TWCManager on the test config, let the main loop run for settle
-    seconds, SIGTERM it and return (exit code, output)."""
+    seconds, send it sig and return (exit code, output). A prelude that sends
+    its own SIGTERM replaces the test's."""
     if os.path.exists("/etc/twcmanager/config.json"):
         pytest.skip("/etc/twcmanager/config.json exists; cannot control config")
 
@@ -86,6 +109,8 @@ def _runThenSigterm(tmp_path, configure=None, settle=0.0):
     # Keep the run hermetic: no MQTT clients dialing 127.0.0.1:1883.
     for section in ("control", "sources", "status"):
         cfg[section]["MQTT"]["enabled"] = False
+    # Or Enphase dialing 127.0.0.1:1080, which hangs where loopback drops it
+    cfg["sources"]["Enphase"]["enabled"] = False
     if configure:
         configure(cfg)
     (tmp_path / "config.json").write_text(json.dumps(cfg))
@@ -98,7 +123,7 @@ def _runThenSigterm(tmp_path, configure=None, settle=0.0):
     )
 
     proc = subprocess.Popen(
-        [sys.executable, "-c", BOOT],
+        [sys.executable, "-c", prelude + BOOT],
         cwd=tmp_path,
         env=env,
         stdout=subprocess.PIPE,
@@ -130,7 +155,8 @@ def _runThenSigterm(tmp_path, configure=None, settle=0.0):
             pytest.fail("main loop never started; output:\n" + output())
         time.sleep(settle)
 
-        proc.send_signal(signal.SIGTERM)
+        if not prelude:
+            proc.send_signal(sig)
         try:
             rc = proc.wait(timeout=20)
         except subprocess.TimeoutExpired:
@@ -147,8 +173,9 @@ def _runThenSigterm(tmp_path, configure=None, settle=0.0):
         proc.stdout.close()
 
 
-def test_sigterm_exits_promptly_despite_non_daemon_thread(tmp_path):
-    rc, out = _runThenSigterm(tmp_path)
+@pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT])
+def test_sigterm_exits_promptly_despite_non_daemon_thread(tmp_path, sig):
+    rc, out = _runThenSigterm(tmp_path, sig=sig)
     assert rc == 0, "exit code %r; output:\n%s" % (rc, out)
     assert "Exiting after background tasks complete" in out, out
     assert "Shutdown complete" in out, out
@@ -191,6 +218,22 @@ def test_a_wall_clock_step_is_not_reported_as_a_stall(tmp_path, monkeypatch):
     assert rc == 0 and "Linkready2" in out, out
     # A loaded test machine can stall for real, but not for 1000 s
     assert not re.search(r"stalled for 1\d{3}", out), out
+
+
+@pytest.mark.parametrize(
+    "trigger,swallow",
+    [
+        # Before the main loop's first iteration
+        ("Starting main event loop", False),
+        # Inside the loop, in a hook that drops every exception
+        ("Linkready1", True),
+    ],
+)
+def test_sigterm_while_logging_still_shuts_down(tmp_path, trigger, swallow):
+    prelude = "TRIGGER = %r\nSWALLOW = %r\n" % (trigger, swallow)
+    rc, out = _runThenSigterm(tmp_path, prelude=prelude + SIGTERM_WHILE_LOGGING)
+    assert rc == 0, "exit code %r; output:\n%s" % (rc, out)
+    assert "Shutdown complete" in out, out
 
 
 @pytest.mark.parametrize(
