@@ -98,8 +98,7 @@ class HASSStatus:
 
     def sendingStatusToHASS(self, msg):
         http = "http://" if not (self.useHttps) else "https://"
-        url = http + self.serverIP + ":" + self.serverPort
-        url = url + "/api/states/" + msg.sensor
+        url = f"{http}{self.serverIP}:{self.serverPort}/api/states/{msg.sensor}"
         headers = {
             "Authorization": "Bearer " + self.apiKey,
             "content-type": "application/json",
