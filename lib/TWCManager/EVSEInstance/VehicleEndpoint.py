@@ -100,19 +100,20 @@ class VehicleEndpoint(EVSEInstance):
         desired.set(key, AMPS, amps, "distributor")
 
 
-def vehicleVoltage(vehicle, configConfig) -> list:
+def vehicleVoltage(vehicle, configConfig, *, allowStalePhases=True) -> list:
     """Per-phase voltage [A, B, C] of what the car reports it draws on.
 
     Falls back to the configured default when the car reports an
     implausibly low value (< 90 V), as it does asleep or before its first
     charge-state read.
+    Load accounting opts out of phase reports from before the last departure.
     """
     voltage = vehicle.value("voltage", 0) or 0
     if voltage < 90:
         voltage = configConfig.get("defaultVoltage", 240)
     phases = (
         carPhases(vehicle)
-        or vehicle.value("phases")
+        or (vehicle.value("phases") if allowStalePhases else None)
         or configConfig.get("numberOfPhases", 1)
     )
     return [

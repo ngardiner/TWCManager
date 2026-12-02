@@ -400,3 +400,24 @@ def test_a_three_phase_car_on_a_watched_charger_counts_every_phase():
     m.getRealPowerFactor = lambda amps: 1
     w = m.watch = Watch(m, clock=c)
     assert w.chargingWatts() == pytest.approx(16 * 230 * 3)
+
+
+def test_watched_car_does_not_reuse_phases_from_before_departure():
+    m, _, v, clock = setup(here=False, ble=True)
+    m.config.setdefault("config", {})["numberOfPhases"] = 1
+    placeAt(m, v, HOME)
+    v.observe("phases", 3, "TeslaBLE")
+    clock.t += 10
+    v.mark("driveStart", clock.t)
+    placeAt(m, v, AWAY)
+    clock.t += 10
+    placeAt(m, v, HOME)
+    for field, value in (
+        ("state", "online"),
+        ("chargingState", "Charging"),
+        ("actualCurrent", 12),
+        ("voltage", 120),
+    ):
+        v.observe(field, value, "TeslaBLE")
+    watch = Watch(m, clock=clock)
+    assert watch.chargingWatts() == pytest.approx(12 * 120)

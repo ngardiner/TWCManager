@@ -330,7 +330,8 @@ class Watch:
 
         config = self.master.config.get("config", {})
         return sum(
-            self.believedAmps(v) * sum(x for x in vehicleVoltage(v, config) if x > 0)
+            self.believedAmps(v)
+            * sum(x for x in vehicleVoltage(v, config, allowStalePhases=False) if x > 0)
             for v in self.master.vehicleRegistry.vehicles()
             if ledgered or not self._fleet(v)
         )
