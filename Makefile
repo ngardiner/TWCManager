@@ -22,7 +22,7 @@ define pip_install
 	$(SUDO) pip3 install $(PIP_BREAK_FLAG) $(1)
 endef
 
-.PHONY: tests upload
+.PHONY: tests upload venv-install
 
 build: deps build_pkg
 docker: deps install_pkg config tesla-control
@@ -123,12 +123,17 @@ endif
 # After running this target, update the systemd service ExecStart to use
 # the venv interpreter:
 #   ExecStart=$(VENV_DIR)/bin/python3 -u -m TWCManager.TWCManager
-venv-install:
-	$(SUDO) apt-get -y install python3-venv
-	$(SUDO) -u $(USER) python3 -m venv $(VENV_DIR)
-	$(SUDO) -u $(USER) $(VENV_PIP) install --upgrade pip setuptools wheel
-	$(SUDO) -u $(USER) $(VENV_PIP) install -r requirements.txt
-	$(SUDO) -u $(USER) $(VENV_PIP) install .
+venv-install: deps config
+	$(SUDO) apt-get -y install python3-venv python3-dev build-essential
+	$(SUDO) -u $(USER) python3 -m venv "$(VENV_DIR)"
+	# pip builds in place; keep the checkout untouched and stage only the package files.
+	@set -eu; \
+	stage=$$(mktemp -d); \
+	trap '$(SUDO) rm -rf -- "$$stage"' EXIT; \
+	cp -R lib MANIFEST.in setup.py requirements.txt "$$stage/"; \
+	chmod -R u+rwX "$$stage"; \
+	$(SUDO) chown -R $(USER):$(GROUP) "$$stage"; \
+	$(SUDO) -H -u $(USER) "$(VENV_PIP)" install -r "$$stage/requirements.txt" "$$stage"
 	@echo ""
 	@echo "TWCManager installed into venv at $(VENV_DIR)."
 	@echo "To use this venv with the systemd service, set:"
