@@ -77,6 +77,19 @@ def test_window_finishes_by_end_hour():
     assert cheapestWindow(_fc(prices), 10, 22, 7, tz=timezone.utc) is None
 
 
+@pytest.mark.parametrize("start_hour", [5, 22])
+def test_hourly_slot_must_finish_before_local_cutoff(start_hour):
+    local = timezone(timedelta(hours=5, minutes=30))
+    # On UTC-aligned tariffs, these are 05:30, 06:30 and 07:30 locally.
+    slots = [
+        {"timestamp": START + timedelta(hours=i), "importPrice": price}
+        for i, price in enumerate([4, 1, 5])
+    ]
+    best = cheapestWindow(slots, 1, start_hour, 7, slotMinutes=60, tz=local)
+    assert best["startTimestamp"] == START.isoformat()
+    assert cheapestWindow(slots[1:], 1, start_hour, 7, slotMinutes=60, tz=local) is None
+
+
 def test_window_active():
     start = datetime(2026, 7, 15, 1, 0, tzinfo=timezone.utc)
     assert windowActive(start.isoformat(), 2, start) == 1

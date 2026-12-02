@@ -1,7 +1,7 @@
 # Forecast helpers shared by Pricing modules that offer the Forecasting
 # capability. A forecast is a list of slots in time order, each
 # {"timestamp": aware datetime, "importPrice": float, ...}.
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 
 def cheapestWindow(
@@ -19,16 +19,28 @@ def cheapestWindow(
     best = None
     for i in range(len(forecast) - size + 1):
         window = forecast[i : i + size]
-        hours = [e["timestamp"].astimezone(tz).hour for e in window]
+        localStarts = [e["timestamp"].astimezone(tz) for e in window]
+        hours = [start.hour for start in localStarts]
         hour = hours[0]
 
         if startHour is not None:
             if endHour is None:
                 allowed = hour >= startHour
-            elif startHour <= endHour:
-                allowed = all(startHour <= h < endHour for h in hours)
             else:
-                allowed = all(h >= startHour or h < endHour for h in hours)
+                overnight = startHour > endHour
+                if overnight:
+                    allowed = all(h >= startHour or h < endHour for h in hours)
+                else:
+                    allowed = all(startHour <= h < endHour for h in hours)
+                if allowed:
+                    # Compare actual instants, including slots not aligned to a local hour.
+                    cutoff = datetime.combine(
+                        localStarts[0].date(), time(), tzinfo=tz
+                    ) + timedelta(
+                        hours=endHour + (24 if overnight and hour >= startHour else 0)
+                    )
+                    finish = window[-1]["timestamp"].timestamp() + slot.total_seconds()
+                    allowed = finish <= cutoff.timestamp()
             if not allowed:
                 continue
 
