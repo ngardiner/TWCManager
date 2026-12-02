@@ -71,6 +71,21 @@ def test_a_reported_two_alone_or_too_little_current_says_nothing():
     assert carPhases(v) == 1
 
 
+def test_current_update_cannot_combine_with_an_older_power_report():
+    _, _, v, clock = setup()
+    report(v, phases=1, chargerPower=3.7, voltage=230, actualCurrent=16)
+    clock.t += 1
+    report(v, actualCurrent=6)
+    assert carPhases(v) == 1
+
+
+def test_readings_from_different_sources_cannot_infer_phases():
+    _, _, v, clock = setup()
+    report(v, phases=1, chargerPower=3.7, voltage=230)
+    v.observe("actualCurrent", 6, "Gen3TWC", at=clock.t)
+    assert carPhases(v) == 1
+
+
 @pytest.mark.parametrize(
     "voltage,phases,expected",
     [
@@ -122,6 +137,22 @@ def gen3():
     return m, ctl, u
 
 
+def test_gen3_shared_target_is_balanced_in_watts_across_phase_counts():
+    from tests.unit.test_gen3twc_provider import IP1, IP2, make
+
+    _, ctl, _ = make((IP1, IP2))
+    single, three = ctl.devices()
+    gen3Vitals(single, 8, 0, 0)
+    gen3Vitals(three, 16, 16, 16)
+    ctl.setUnitTarget(single.ID, 16 * 230)
+    ctl.setUnitTarget(three.ID, 16 * 690)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(ctl, "demandAmps", lambda unit: 8 if unit is single else 32)
+        headroom = three.fuseAmps - ctl.solve()
+    assert headroom == pytest.approx(18.67)
+    assert 8 * 230 + headroom * 690 == pytest.approx(14720, abs=3)
+
+
 @pytest.mark.parametrize(
     "a,b,c,expected",
     [
@@ -143,6 +174,14 @@ def test_a_single_phase_gen3_is_never_measured():
     m, ctl, u = gen3()
     gen3Vitals(u, 32.0, 32.0, 0.0, phases=1)
     assert u.drawingPhases() is None and u.currentVoltage == [230, 0, 0]
+
+
+def test_gen3_reports_supply_voltage_when_phase_a_is_unused():
+    m, _, unit = gen3()
+    gen3Vitals(unit, 0, 16, 0)
+    vehicle = m.vehicleRegistry.vehicleAt(unit.pointId)
+    assert unit.currentVoltage == [0, 230, 0]
+    assert vehicle.value("voltage") == 230
 
 
 def test_the_measured_phases_outrank_the_cars_report():

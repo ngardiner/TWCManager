@@ -15,7 +15,7 @@ def carPhases(vehicle) -> Optional[int]:
     """1 or 3, the phases the car draws on now, or None when unknown.
 
     From its power over its voltage and current where it reports all three
-    while drawing: charger_phases has been seen reading 2 for a car drawing
+    together while drawing: charger_phases has been seen reading 2 for a car drawing
     three. Otherwise its reported count, but 2 only as unknown. Only values
     read since the car last left count: a count read elsewhere says nothing
     about the point it is on now.
@@ -26,20 +26,30 @@ def carPhases(vehicle) -> Optional[int]:
 
     def fresh(field):
         obs = vehicle.latest(field)
-        return obs.value if obs is not None and obs.at > since else None
+        return obs if obs is not None and obs.at > since else None
 
-    kw, volts, amps = (fresh(f) for f in ("chargerPower", "voltage", "actualCurrent"))
-    try:
-        if kw and volts and volts >= 90 and amps and amps >= _MIN_AMPS:
-            ratio = kw * 1000 / (volts * amps)
-            if ratio < 1.5:
-                return 1
-            if ratio > 2.5:
-                return 3
-    except (TypeError, ValueError):
-        pass
+    power, voltage, current = (
+        fresh(f) for f in ("chargerPower", "voltage", "actualCurrent")
+    )
+    if (
+        power
+        and voltage
+        and current
+        and power.source == voltage.source == current.source
+        and power.at == voltage.at == current.at
+    ):
+        kw, volts, amps = power.value, voltage.value, current.value
+        try:
+            if kw and volts and volts >= 90 and amps and amps >= _MIN_AMPS:
+                ratio = kw * 1000 / (volts * amps)
+                if ratio < 1.5:
+                    return 1
+                if ratio > 2.5:
+                    return 3
+        except (TypeError, ValueError):
+            pass
     phases = fresh("phases")
-    return phases if phases in (1, 3) else None
+    return phases.value if phases and phases.value in (1, 3) else None
 
 
 def maskPhases(voltage: list, phases: Optional[int]) -> list:

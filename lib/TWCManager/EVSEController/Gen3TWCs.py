@@ -320,7 +320,7 @@ class Gen3TWCs:
         """The house load in amps whose headroom serves every target.
 
         Water-filling: the largest H at which the units with a target, each
-        drawing min(demand, fuse - H), together draw the sum of the targets,
+        drawing min(demand, fuse - H), together deliver the target watts,
         clamped so every targeted unit keeps MIN_AMPS.  Units with no target
         are left out: they cannot be stopped through the shared value.
         """
@@ -330,19 +330,20 @@ class Gen3TWCs:
             maxFuse = self._maxFuse()
             _, voltage = self._supply()
             active = []
+            wanted = 0.0
             for unit in devices:
                 watts = targets.get(unit.ID, 0.0)
                 if watts > 0:
-                    # At the phases its car draws on, not the unit's
-                    amps = unit.convertWattsToAmps(watts) or watts / voltage
-                    active.append((unit.fuseAmps, self.demandAmps(unit), amps))
+                    wattsPerAmp = unit.convertAmpsToWatts(1) or voltage
+                    active.append((unit.fuseAmps, self.demandAmps(unit), wattsPerAmp))
+                    wanted += watts
             if not active:
                 return round(maxFuse, 2)
-            wanted = sum(a for _, _, a in active)
 
             def served(load, demands):
                 return sum(
-                    min(d, max(0.0, f - load)) for (f, _, _), d in zip(active, demands)
+                    min(d, max(0.0, f - load)) * wattsPerAmp
+                    for (f, _, wattsPerAmp), d in zip(active, demands)
                 )
 
             demands = [d for _, d, _ in active]

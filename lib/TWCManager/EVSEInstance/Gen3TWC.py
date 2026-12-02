@@ -233,7 +233,7 @@ class Gen3TWC(EVSEInstance):
             if vehicle is not None:
                 vehicle.observe("pluggedIn", True, "Gen3TWC")
                 vehicle.observe("actualCurrent", self.currentAmps, "Gen3TWC")
-                vehicle.observe("voltage", self.currentVoltage[0], "Gen3TWC")
+                vehicle.observe("voltage", self._supplyVoltage(), "Gen3TWC")
 
     def _correlate(self) -> Optional[str]:
         """Name the car that just connected: the cloud VIN, which replaces
@@ -308,14 +308,17 @@ class Gen3TWC(EVSEInstance):
         v = self.vitals
         return float(v.get("vehicle_current_a", 0.0))
 
+    def _supplyVoltage(self) -> float:
+        voltage = float(self.vitals.get("grid_v", 0.0))
+        if voltage < 90:
+            voltage = float(self.configConfig.get("defaultVoltage", 240))
+        return voltage
+
     @property
     def currentVoltage(self) -> list:
         """Per-phase voltages [A, B, C] its car draws on: the phases the unit
         measures carrying current, else the ones the car reports."""
-        v = self.vitals
-        voltage = float(v.get("grid_v", 0.0))
-        if voltage < 90:
-            voltage = float(self.configConfig.get("defaultVoltage", 240))
+        voltage = self._supplyVoltage()
         supply = [voltage if i < self._phases else 0.0 for i in range(3)]
         live = self.drawingPhases()
         if live is not None:
