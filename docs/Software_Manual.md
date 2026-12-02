@@ -16,22 +16,20 @@ The following packages are required to fetch and install the TWCManager project.
 
 ```
 sudo apt-get update
-sudo apt-get install -y git python3 python3-pip python3-setuptools python3-venv python3-dev libatlas-base-dev lsb-release
+sudo apt-get install -y ca-certificates git make python3 lsb-release
 ```
 
 ### Note for Raspberry Pi OS Bookworm / Debian Bookworm and later
 
 Recent versions of Raspberry Pi OS and Debian (Bookworm / version 12 and later) enforce PEP 668 "externally managed environments", which prevents `pip3 install` from installing packages into the system Python environment without an explicit override.
 
-`sudo make install` handles this automatically — it detects whether your pip supports `--break-system-packages` and passes it when needed, so no manual workaround is required.
-
-If you prefer to keep system Python untouched, use the venv-based install instead:
+Use the venv-based install on these systems. In particular, the legacy system-wide `make install` cannot upgrade Trixie's APT-managed pip, even with `--break-system-packages`. The fresh-install venv fix is on `main`; when following the checkout examples below on Trixie, use `main` rather than `v1.4.0`.
 
 ```
 sudo make venv-install
 ```
 
-This installs TWCManager into `/home/twcmanager/venv`. After running it, update the systemd service to use the venv interpreter (see [Running TWCManager as a Service](#running-twcmanager-as-a-service) below).
+This installs TWCManager into `/home/twcmanager/venv` and sets up the `twcmanager` service account and configuration without replacing an existing `config.json`. Then use the [venv systemd instructions](#using-the-venv-based-install-with-systemd) below.
 
 ## Default to Python3
 
@@ -93,6 +91,7 @@ We have two versions of the codebase that you may want to check out. The stable 
 git clone https://github.com/ngardiner/TWCManager
 cd TWCManager
 git checkout v1.4.0
+sudo apt-get install -y python3-pip python3-setuptools python3-dev
 sudo make install
 ```
 
@@ -102,7 +101,7 @@ Alternatively, the **main** branch is the development branch, where all of the n
 git clone https://github.com/ngardiner/TWCManager
 cd TWCManager
 git checkout main
-make install
+sudo make venv-install
 ```
 
 ## Optional: Bluetooth (TeslaBLE)
@@ -117,7 +116,13 @@ The following documents provide detail on specific areas of configuration:
    * [Policy Customization](PolicyCustomization.md)
 
 ## Running TWCManager
-Once the above steps are complete, start the TWCManager script with the following command:
+For a venv install, start TWCManager with the venv interpreter:
+
+```
+sudo -u twcmanager /home/twcmanager/venv/bin/python3 -m TWCManager
+```
+
+For a system-wide install, use:
 
 ```
 sudo -u twcmanager python3 -m TWCManager
@@ -147,7 +152,7 @@ After starting TWCManager, the script will run in the foreground and will regula
 
 The following commands make TWCManager run automatically (as a service) when the Raspberry Pi boots up.
 
-Enable the service. The --now flag also makes it start immediately. This will persist after rebooting.
+If you installed into a venv, use the instructions below instead. For a system-wide install, enable the service with the following commands. The `--now` flag starts it immediately.
 
 ```
 sudo cp contrib/twcmanager.service /etc/systemd/system/twcmanager.service
@@ -218,8 +223,8 @@ cd /home/pi/TWCManager
 git pull
 ```
 
-   * Build the latest TWCManager package
+    * Update the TWCManager package using the same install method as before. For a venv install:
 
 ```
-make install
+sudo make venv-install
 ```
