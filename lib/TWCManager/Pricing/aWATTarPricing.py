@@ -41,7 +41,18 @@ class aWATTarPricing(ForecastingPricing):
         return float(self.exportPrice)
 
     def _forecast(self):
-        return self.priceForecast, datetime.now(timezone.utc), None
+        now = time.time()
+        slots = [
+            slot
+            for slot in self.priceForecast
+            if slot["timestamp"].timestamp() + self.slotMinutes * 60 > now
+        ]
+        return slots, datetime.fromtimestamp(now, timezone.utc), None
+
+    def _selectCurrentPrice(self):
+        slots, now, _ = self._forecast()
+        if slots and slots[0]["timestamp"] <= now:
+            self.importPrice = slots[0]["importPrice"]
 
     def updateForecast(self, hoursAhead=48):
         # One request gives both the current price and the forecast
@@ -49,6 +60,7 @@ class aWATTarPricing(ForecastingPricing):
 
     def update(self):
         self.fetchFailed = False
+        self._selectCurrentPrice()
 
         if (int(time.time()) - self.lastFetch) <= self.cacheTime:
             return
@@ -100,7 +112,6 @@ class aWATTarPricing(ForecastingPricing):
                         length = slot["end_timestamp"] - slot["start_timestamp"]
                         self.slotMinutes = length // 60000
                 self.priceForecast = forecast
-                if forecast and forecast[0]["timestamp"].timestamp() * 1000 <= now:
-                    self.importPrice = forecast[0]["importPrice"]
+                self._selectCurrentPrice()
             except (KeyError, TypeError, IndexError, ValueError):
                 logger.error("Exception during parsing aWATTar pricing")

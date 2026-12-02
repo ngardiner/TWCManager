@@ -128,3 +128,35 @@ class TestAwattarForecast:
         p = aWATTarPricing(_master())
         assert p.getImportPrice() == 0.03
         assert len(p.getPriceForecast(24)) == 2
+
+    @patch("TWCManager.Pricing.aWATTarPricing.requests")
+    @patch("TWCManager.Pricing.aWATTarPricing.time.time")
+    def test_cached_price_and_forecast_roll_over_together(self, clock, mock_requests):
+        start = 1_800_000_000
+        clock.return_value = start + 3599
+        _respond(mock_requests, _marketdata([10, 40, 90], startMs=start * 1000))
+        p = aWATTarPricing(_master(cheapWindow={"hours": 1}))
+        assert p.getImportPrice() == 0.01
+        clock.return_value = start + 3600
+        assert p.getImportPrice() == 0.04
+        assert p.forecastMinPrice == 0.04
+        assert p.getCheapestWindow(1)["avgPrice"] == 0.04
+        assert p.cheapWindowActive == 1
+        assert [e["importPrice"] for e in p.getPriceForecast()] == [0.04, 0.09]
+        mock_requests.get.assert_called_once()
+
+    @patch("TWCManager.Pricing.aWATTarPricing.requests")
+    @patch("TWCManager.Pricing.aWATTarPricing.time.time")
+    def test_filtering_expired_slots_does_not_interrupt_active_window(
+        self, clock, mock_requests
+    ):
+        start = 1_800_000_000
+        clock.return_value = start + 3599
+        _respond(mock_requests, _marketdata([10, 20, 90], startMs=start * 1000))
+        p = aWATTarPricing(_master(cheapWindow={"hours": 2}))
+        p.updateForecast()
+        active_start = p.cheapWindowStart
+        clock.return_value = start + 3600
+        assert p.cheapWindowActive == 1
+        assert p.cheapWindowStart == active_start
+        assert p.forecastMinPrice == 0.02
