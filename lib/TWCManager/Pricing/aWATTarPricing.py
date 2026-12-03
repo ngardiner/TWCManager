@@ -66,7 +66,10 @@ class aWATTarPricing(ForecastingPricing):
             return
         try:
             now = time.monotonic()
-            if self._lastAttempt is not None and now - self._lastAttempt < self.cacheTime:
+            if (
+                self._lastAttempt is not None
+                and now - self._lastAttempt < self.cacheTime
+            ):
                 return
             self._lastAttempt = now
             self.fetchFailed = False

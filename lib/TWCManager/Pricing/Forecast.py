@@ -69,7 +69,9 @@ def cheapestWindow(
                     allowed = all(startHour <= h < endHour for h in hours)
                 if allowed:
                     # Compare actual instants, including slots not aligned to a local hour.
-                    cutoff = datetime.combine(localStarts[0].date(), time()) + timedelta(
+                    cutoff = datetime.combine(
+                        localStarts[0].date(), time()
+                    ) + timedelta(
                         hours=endHour + (24 if overnight and hour >= startHour else 0)
                     )
                     finish = window[-1]["timestamp"].timestamp() + slot.total_seconds()
@@ -147,8 +149,8 @@ class ForecastingPricing:
     def __init__(self, master):
         self.master = master
         name = type(self).__name__
-        self.configPricing = (
-            master.config.get("pricing", {}).get(name.replace("Pricing", ""), {})
+        self.configPricing = master.config.get("pricing", {}).get(
+            name.replace("Pricing", ""), {}
         )
         window = self.configPricing.get("cheapWindow", {})
         self.cheapWindowHours = window.get("hours", 0)
