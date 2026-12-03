@@ -43,7 +43,7 @@ the module's configuration:
 
 | Parameter             | Value |
 | --------------------- | ----- |
-| cheapWindow.hours     | Number of consecutive hours the window should span, from 1 to 24 (e.g. `4`). |
+| cheapWindow.hours     | Number of consecutive hours the window should span, from 1 to 24 (e.g. `4`). The duration must fit whole tariff slots: 1.5 hours fits 30-minute slots but not hourly slots. |
 | cheapWindow.startHour | *optional* Earliest local hour (0-23) the window may start. |
 | cheapWindow.endHour   | *optional* Local hour (0-23) the window must finish by; if less than `startHour`, the range crosses midnight. Must differ from `startHour`, and is used only with it. |
 

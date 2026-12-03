@@ -4,6 +4,9 @@ Unit tests for the aWATTar spot-market pricing module.
 
 import time
 from unittest.mock import Mock, MagicMock, patch
+
+import pytest
+import requests
 from TWCManager.Pricing.aWATTarPricing import aWATTarPricing
 
 HOUR_MS = 3600 * 1000
@@ -81,6 +84,7 @@ class TestAwattarUpdate:
             pass
 
         mock_requests.exceptions.ConnectionError = ConnErr
+        mock_requests.exceptions.Timeout = requests.exceptions.Timeout
         mock_requests.exceptions.HTTPError = Exception
         mock_requests.get.side_effect = ConnErr("down")
 
@@ -89,8 +93,47 @@ class TestAwattarUpdate:
         assert p.getImportPrice() == 0
         assert p.fetchFailed is True
 
+    @patch("TWCManager.Pricing.aWATTarPricing.time.monotonic")
+    @patch("TWCManager.Pricing.aWATTarPricing.requests.get")
+    def test_failed_attempt_is_throttled(self, get, clock):
+        clock.return_value = 0
+        get.side_effect = requests.exceptions.Timeout("down")
+        p = aWATTarPricing(_master())
+        p.updateForecast()
+        clock.return_value = 899
+        assert p.getImportPrice() == 0
+        assert p.fetchFailed
+        get.assert_called_once()
+        clock.return_value = 900
+        p.updateForecast()
+        assert get.call_count == 2
+
+    @patch("TWCManager.Pricing.aWATTarPricing.requests.get")
+    def test_refresh_already_in_flight_serves_cache(self, get):
+        p = aWATTarPricing(_master())
+        response = Mock()
+        response.json.return_value = _marketdata([90])
+
+        def fetch(*args, **kwargs):
+            assert p.getPriceForecast() == []
+            return response
+
+        get.side_effect = fetch
+        assert p.getImportPrice() == 0.09
+        get.assert_called_once()
+
 
 class TestAwattarForecast:
+    @patch("TWCManager.Pricing.aWATTarPricing.requests")
+    def test_fractional_hour_rejected_for_hourly_tariffs(self, mock_requests, caplog):
+        _respond(mock_requests, _marketdata([10, 20]))
+        p = aWATTarPricing(_master(cheapWindow={"hours": 1.5}))
+        with pytest.raises(ValueError, match="60-minute tariff slots"):
+            p.getCheapestWindow(1.5)
+        assert p.cheapWindowActive == 0
+        assert p.cheapWindowActive == 0
+        assert caplog.text.count("60-minute tariff slots") == 1
+
     @patch("TWCManager.Pricing.aWATTarPricing.requests")
     def test_forecast_from_marketdata(self, mock_requests):
         _respond(mock_requests, _marketdata([100.0, 50.0, 20.0, 80.0]))

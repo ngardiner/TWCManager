@@ -4,6 +4,7 @@
 # whose day-ahead prices for the next 24 hours are also the forecast.
 # aWATTar asks that the API be queried no more than once every 15 minutes.
 from datetime import datetime, timezone
+from threading import Lock
 import requests
 import time
 from TWCManager.Logging.LoggerFactory import LoggerFactory
@@ -19,12 +20,13 @@ class aWATTarPricing(ForecastingPricing):
     exportPrice = 0
     fetchFailed = False
     importPrice = 0
-    lastFetch = 0
     timeout = 10
 
     def __init__(self, master):
         super().__init__(master)
         self.priceForecast = []
+        self._fetchLock = Lock()
+        self._lastAttempt = None
 
     def getImportPrice(self):
         if not self.status:
@@ -59,23 +61,29 @@ class aWATTarPricing(ForecastingPricing):
         self.update()
 
     def update(self):
-        self.fetchFailed = False
         self._selectCurrentPrice()
-
-        if (int(time.time()) - self.lastFetch) <= self.cacheTime:
+        if not self._fetchLock.acquire(blocking=False):
             return
+        try:
+            now = time.monotonic()
+            if self._lastAttempt is not None and now - self._lastAttempt < self.cacheTime:
+                return
+            self._lastAttempt = now
+            self.fetchFailed = False
+            self._fetchPrices()
+        finally:
+            self._fetchLock.release()
 
+    def _fetchPrices(self):
         url = "https://api.awattar.at/v1/marketdata"
 
         try:
             r = requests.get(url, timeout=self.timeout)
-        except requests.exceptions.ConnectionError as e:
+        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
             logger.error("Error connecting to aWATTar API to fetch market pricing")
             logger.debug(str(e))
             self.fetchFailed = True
             return
-
-        self.lastFetch = int(time.time())
 
         try:
             r.raise_for_status()

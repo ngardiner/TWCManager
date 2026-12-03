@@ -99,6 +99,26 @@ def test_window_active():
     assert windowActive(None, 2, start) == 0
 
 
+def test_skipped_cutoff_stops_at_the_clock_jump():
+    chatham = pytest.importorskip("zoneinfo").ZoneInfo("Pacific/Chatham")
+    slots = _fc([1, 1], datetime(2026, 9, 27, 2, tzinfo=chatham))
+    assert cheapestWindow(slots, 1, 2, 3, tz=chatham) is None
+    assert cheapestWindow(slots, 0.5, 2, 3, tz=chatham) is not None
+
+
+def test_repeated_cutoff_stops_at_its_first_occurrence():
+    ny = pytest.importorskip("zoneinfo").ZoneInfo("America/New_York")
+    start = datetime(2026, 11, 1, 4, 30, tzinfo=timezone.utc)
+    slots = _fc([1, 1], start)
+    assert cheapestWindow(slots, 0.5, 22, 1, tz=ny) is not None
+    assert cheapestWindow(slots, 1, 22, 1, tz=ny) is None
+
+
+def test_duration_must_fit_whole_slots():
+    assert cheapestWindow(_fc([1, 1, 1]), 1.5)["totalCost"] == 1.5
+    assert cheapestWindow(_fc([1]), 1.5, slotMinutes=60) is None
+
+
 def test_serialise():
     out = serialise(_fc([1] * 10), 2)
     assert len(out) == 4
