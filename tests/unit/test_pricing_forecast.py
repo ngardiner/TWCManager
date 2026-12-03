@@ -66,6 +66,30 @@ def test_hour_filter_wraps_midnight():
     assert best["startHour"] == 23
 
 
+def test_window_finishes_by_end_hour():
+    # 06:00-15:00 is cheapest, but a 22:00-07:00 window must end by 07:00, so
+    # the cheapest 5 hours that fit start at 02:00
+    prices = [5] * 96
+    prices[12:30] = [1] * 18  # 06:00-15:00
+    prices[52:62] = [3] * 10  # 02:00-07:00 the next day
+    best = cheapestWindow(_fc(prices), 5, 22, 7, tz=timezone.utc)
+    assert best["startTimestamp"] == "2026-07-16T02:00:00+00:00"
+    assert cheapestWindow(_fc(prices), 10, 22, 7, tz=timezone.utc) is None
+
+
+@pytest.mark.parametrize("start_hour", [5, 22])
+def test_hourly_slot_must_finish_before_local_cutoff(start_hour):
+    local = timezone(timedelta(hours=5, minutes=30))
+    # On UTC-aligned tariffs, these are 05:30, 06:30 and 07:30 locally.
+    slots = [
+        {"timestamp": START + timedelta(hours=i), "importPrice": price}
+        for i, price in enumerate([4, 1, 5])
+    ]
+    best = cheapestWindow(slots, 1, start_hour, 7, slotMinutes=60, tz=local)
+    assert best["startTimestamp"] == START.isoformat()
+    assert cheapestWindow(slots[1:], 1, start_hour, 7, slotMinutes=60, tz=local) is None
+
+
 def test_window_active():
     start = datetime(2026, 7, 15, 1, 0, tzinfo=timezone.utc)
     assert windowActive(start.isoformat(), 2, start) == 1
@@ -73,6 +97,26 @@ def test_window_active():
     assert windowActive(start.isoformat(), 2, start + timedelta(hours=2)) == 0
     assert windowActive(start.isoformat(), 2, start - timedelta(minutes=1)) == 0
     assert windowActive(None, 2, start) == 0
+
+
+def test_skipped_cutoff_stops_at_the_clock_jump():
+    chatham = pytest.importorskip("zoneinfo").ZoneInfo("Pacific/Chatham")
+    slots = _fc([1, 1], datetime(2026, 9, 27, 2, tzinfo=chatham))
+    assert cheapestWindow(slots, 1, 2, 3, tz=chatham) is None
+    assert cheapestWindow(slots, 0.5, 2, 3, tz=chatham) is not None
+
+
+def test_repeated_cutoff_stops_at_its_first_occurrence():
+    ny = pytest.importorskip("zoneinfo").ZoneInfo("America/New_York")
+    start = datetime(2026, 11, 1, 4, 30, tzinfo=timezone.utc)
+    slots = _fc([1, 1], start)
+    assert cheapestWindow(slots, 0.5, 22, 1, tz=ny) is not None
+    assert cheapestWindow(slots, 1, 22, 1, tz=ny) is None
+
+
+def test_duration_must_fit_whole_slots():
+    assert cheapestWindow(_fc([1, 1, 1]), 1.5)["totalCost"] == 1.5
+    assert cheapestWindow(_fc([1]), 1.5, slotMinutes=60) is None
 
 
 def test_serialise():
