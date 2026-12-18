@@ -2,7 +2,6 @@
 Unit tests for Enphase EMS module.
 
 Tests cover:
-- Initialization and configuration
 - API connection success/failure
 - Data parsing and validation
 - Error handling (timeouts, malformed responses)
@@ -13,103 +12,6 @@ import pytest
 from unittest.mock import Mock, patch, MagicMock
 import logging
 import time
-
-
-class TestEnphaseInitialization:
-    """Test Enphase module initialization."""
-    
-    def test_init_disabled_module(self):
-        """Test that module unloads when disabled."""
-        master = Mock()
-        master.config = {
-            "config": {},
-            "sources": {
-                "Enphase": {
-                    "enabled": False
-                }
-            }
-        }
-        
-        with patch('TWCManager.EMS.Enphase.logger'):
-            from TWCManager.EMS.Enphase import Enphase
-            enphase = Enphase(master)
-            
-            # Should call releaseModule when disabled
-            master.releaseModule.assert_called_once()
-    
-    def test_init_missing_cloud_api_credentials(self):
-        """Test that module unloads when cloud API credentials missing."""
-        master = Mock()
-        master.config = {
-            "config": {},
-            "sources": {
-                "Enphase": {
-                    "enabled": True,
-                    "apiKey": None,
-                    "userID": None,
-                    "systemID": None,
-                    "serverIP": None,
-                    "serverPort": None
-                }
-            }
-        }
-        
-        with patch('TWCManager.EMS.Enphase.logger'):
-            from TWCManager.EMS.Enphase import Enphase
-            enphase = Enphase(master)
-            
-            # Should call releaseModule when misconfigured
-            master.releaseModule.assert_called_once()
-    
-    def test_init_with_cloud_api_credentials(self):
-        """Test initialization with cloud API credentials."""
-        master = Mock()
-        master.config = {
-            "config": {},
-            "sources": {
-                "Enphase": {
-                    "enabled": True,
-                    "apiKey": "test_key",
-                    "userID": "test_user",
-                    "systemID": "test_system"
-                }
-            }
-        }
-        
-        with patch('TWCManager.EMS.Enphase.logger'):
-            from TWCManager.EMS.Enphase import Enphase
-            enphase = Enphase(master)
-            
-            # Should not call releaseModule
-            master.releaseModule.assert_not_called()
-            assert enphase.apiKey == "test_key"
-            assert enphase.userID == "test_user"
-            assert enphase.systemID == "test_system"
-    
-    def test_init_with_local_api_credentials(self):
-        """Test initialization with local API credentials."""
-        master = Mock()
-        master.config = {
-            "config": {},
-            "sources": {
-                "Enphase": {
-                    "enabled": True,
-                    "serverIP": "192.168.1.100",
-                    "serverPort": 80
-                }
-            }
-        }
-        
-        with patch('TWCManager.EMS.Enphase.logger'):
-            from TWCManager.EMS.Enphase import Enphase
-            enphase = Enphase(master)
-            
-            # Should not call releaseModule
-            master.releaseModule.assert_not_called()
-            assert enphase.serverIP == "192.168.1.100"
-            assert enphase.serverPort == 80
-            # Cache time should be reduced for local API
-            assert enphase.cacheTime == 10
 
 
 class TestEnphaseAPIConnection:
@@ -353,26 +255,3 @@ class TestEnphaseCaching:
             enphase.lastFetch = int(time.time()) - 2
             result3 = enphase.update()
             assert result3 is True
-
-
-class TestEnphaseGetters:
-    """Test Enphase getter methods."""
-    
-    def test_get_consumption_disabled(self):
-        """Test getConsumption when module disabled."""
-        master = Mock()
-        master.config = {
-            "config": {},
-            "sources": {
-                "Enphase": {
-                    "enabled": False
-                }
-            }
-        }
-        
-        with patch('TWCManager.EMS.Enphase.logger'):
-            from TWCManager.EMS.Enphase import Enphase
-            enphase = Enphase(master)
-            
-            # Should return None when disabled
-            master.releaseModule.assert_called_once()

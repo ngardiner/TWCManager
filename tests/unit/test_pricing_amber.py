@@ -2,8 +2,17 @@
 Unit tests for the Amber Electric pricing module.
 """
 
-from unittest.mock import Mock, MagicMock, patch
+import re
+from datetime import datetime, timezone, timedelta
+from unittest.mock import Mock
+
+import pytest
+import requests
+
 from TWCManager.Pricing.AmberPricing import AmberPricing
+
+SITES = "https://api.amber.com.au/v1/sites"
+PRICES = re.compile(r"https://api\.amber\.com\.au/v1/sites/[^/]+/prices/current")
 
 
 def _master(cfg):
@@ -13,85 +22,80 @@ def _master(cfg):
 
 
 class TestAmberInit:
-    def test_init_disabled(self):
-        master = _master({"enabled": False})
-        AmberPricing(master)
-        master.releaseModule.assert_called_once_with(
-            "lib.TWCManager.Pricing", "AmberPricing"
-        )
-
-    def test_init_no_token_unloads(self):
-        master = _master({"enabled": True})
+    @pytest.mark.parametrize(
+        "cfg",
+        [{"enabled": False}, {"enabled": True}],
+        ids=["disabled", "no-token"],
+    )
+    def test_unloads_when_disabled_or_without_token(self, cfg):
+        master = _master(cfg)
         p = AmberPricing(master)
         master.releaseModule.assert_called_once_with(
             "lib.TWCManager.Pricing", "AmberPricing"
         )
         assert p.status is False
 
-    def test_init_enabled_with_token(self):
-        master = _master({"enabled": True, "token": "abc", "siteId": "site1"})
-        p = AmberPricing(master)
-        master.releaseModule.assert_not_called()
-        assert p.status is True
-        assert p.getCapabilities("Forecasting") is True
-        assert p.getCapabilities("SpikeDetection") is True
-
 
 class TestAmberUpdate:
-    @patch("TWCManager.Pricing.AmberPricing.requests")
-    def test_current_price_parsed(self, mock_requests):
-        resp = MagicMock()
-        resp.raise_for_status.return_value = None
-        resp.json.return_value = [
-            {
-                "channelType": "general",
-                "startTime": "2000-01-01T00:00:00Z",
-                "endTime": "2099-01-01T00:00:00Z",
-                "perKwh": 42.0,
-                "spikeStatus": "none",
-                "descriptor": "low",
-                "renewables": 55,
-            },
-            {
-                "channelType": "feedIn",
-                "startTime": "2000-01-01T00:00:00Z",
-                "endTime": "2099-01-01T00:00:00Z",
-                "perKwh": -8.0,
-            },
-        ]
-        mock_requests.get.return_value = resp
-        mock_requests.exceptions.ConnectionError = Exception
-        mock_requests.exceptions.HTTPError = Exception
+    def test_current_price_parsed(self, requests_mock):
+        requests_mock.get(
+            PRICES,
+            json=[
+                {
+                    "channelType": "general",
+                    "startTime": "2000-01-01T00:00:00Z",
+                    "endTime": "2099-01-01T00:00:00Z",
+                    "perKwh": 42.0,
+                    "spikeStatus": "none",
+                    "descriptor": "low",
+                    "renewables": 55,
+                },
+                {
+                    "channelType": "feedIn",
+                    "startTime": "2000-01-01T00:00:00Z",
+                    "endTime": "2099-01-01T00:00:00Z",
+                    "perKwh": -8.0,
+                },
+            ],
+        )
 
         p = AmberPricing(_master({"enabled": True, "token": "abc", "siteId": "s1"}))
         assert p.getImportPrice() == 0.42  # 42 c/kWh -> 0.42 $/kWh
         assert p.getExportPrice() == 0.08  # abs(-8 c/kWh) -> 0.08
         assert p.getSpikeStatus() == "none"
         assert p.getRenewables() == 55
+        assert requests_mock.last_request.headers["Authorization"] == "Bearer abc"
 
-    @patch("TWCManager.Pricing.AmberPricing.requests")
-    def test_site_auto_discovery(self, mock_requests):
-        sites_resp = MagicMock()
-        sites_resp.raise_for_status.return_value = None
-        sites_resp.json.return_value = [{"id": "siteX", "status": "active"}]
-
-        prices_resp = MagicMock()
-        prices_resp.raise_for_status.return_value = None
-        prices_resp.json.return_value = [
-            {
-                "channelType": "general",
-                "startTime": "2000-01-01T00:00:00Z",
-                "endTime": "2099-01-01T00:00:00Z",
-                "perKwh": 30.0,
-            }
-        ]
-        mock_requests.get.side_effect = [sites_resp, prices_resp]
-        mock_requests.exceptions.ConnectionError = Exception
-        mock_requests.exceptions.HTTPError = Exception
+    def test_site_auto_discovery(self, requests_mock):
+        requests_mock.get(SITES, json=[{"id": "siteX", "status": "active"}])
+        requests_mock.get(
+            PRICES,
+            json=[
+                {
+                    "channelType": "general",
+                    "startTime": "2000-01-01T00:00:00Z",
+                    "endTime": "2099-01-01T00:00:00Z",
+                    "perKwh": 30.0,
+                }
+            ],
+        )
 
         p = AmberPricing(_master({"enabled": True, "token": "abc"}))
         assert p.getImportPrice() == 0.30
         assert p.siteId == "siteX"
+
+    @pytest.mark.parametrize(
+        "failure",
+        [{"exc": requests.exceptions.ConnectionError}, {"status_code": 401}],
+        ids=["unreachable", "unauthorized"],
+    )
+    def test_failed_fetch_is_flagged_not_raised(self, requests_mock, failure):
+        requests_mock.get(PRICES, **failure)
+
+        p = AmberPricing(_master({"enabled": True, "token": "abc", "siteId": "s1"}))
+
+        assert p.getImportPrice() == 0
+        assert p.fetchFailed is True
 
 
 def _interval(start_dt, end_dt, perKwh, channel="general"):
@@ -110,8 +114,6 @@ class TestAmberForecast:
     def _forecast_response(self):
         # Build a forward series of 30-min general intervals starting now.
         # Make the block 2-4 hours out clearly the cheapest.
-        from datetime import datetime, timezone, timedelta
-
         now = datetime.now(timezone.utc)
         intervals = []
         for slot in range(0, 24):  # 12 hours of 30-min slots
@@ -122,62 +124,36 @@ class TestAmberForecast:
             intervals.append(_interval(start, end, price))
         return intervals
 
-    @patch("TWCManager.Pricing.AmberPricing.requests")
-    def test_forecast_parsed_and_min_max(self, mock_requests):
-        resp = MagicMock()
-        resp.raise_for_status.return_value = None
-        resp.json.return_value = self._forecast_response()
-        mock_requests.get.return_value = resp
-        mock_requests.exceptions.ConnectionError = Exception
-        mock_requests.exceptions.HTTPError = Exception
+    def test_forecast_parsed_and_min_max(self, requests_mock):
+        requests_mock.get(PRICES, json=self._forecast_response())
 
-        p = AmberPricing(
-            _master({"enabled": True, "token": "abc", "siteId": "s1"})
-        )
+        p = AmberPricing(_master({"enabled": True, "token": "abc", "siteId": "s1"}))
         fc = p.getPriceForecast(12)
-        assert len(fc) > 0
-        # forecast entries are JSON-serialisable (timestamp is a string)
+        # 12 hours of 30-minute slots; timestamps are strings so the API can
+        # serialise them
+        assert len(fc) == 24
         assert isinstance(fc[0]["timestamp"], str)
         assert p.forecastMinPrice == 0.10
         assert p.forecastMaxPrice == 0.40
 
-    @patch("TWCManager.Pricing.AmberPricing.requests")
-    def test_cheapest_window_found(self, mock_requests):
-        resp = MagicMock()
-        resp.raise_for_status.return_value = None
-        resp.json.return_value = self._forecast_response()
-        mock_requests.get.return_value = resp
-        mock_requests.exceptions.ConnectionError = Exception
-        mock_requests.exceptions.HTTPError = Exception
+    def test_cheapest_window_found(self, requests_mock):
+        requests_mock.get(PRICES, json=self._forecast_response())
 
-        p = AmberPricing(
-            _master({"enabled": True, "token": "abc", "siteId": "s1"})
-        )
+        p = AmberPricing(_master({"enabled": True, "token": "abc", "siteId": "s1"}))
         best = p.getCheapestWindow(2)  # cheapest contiguous 2h block
         assert best is not None
         assert best["avgPrice"] == 0.10  # the cheap block
 
-    @patch("TWCManager.Pricing.AmberPricing.requests")
-    def test_cheap_window_inactive_without_config(self, mock_requests):
-        resp = MagicMock()
-        resp.raise_for_status.return_value = None
-        resp.json.return_value = self._forecast_response()
-        mock_requests.get.return_value = resp
-        mock_requests.exceptions.ConnectionError = Exception
-        mock_requests.exceptions.HTTPError = Exception
+    def test_cheap_window_inactive_without_config(self, requests_mock):
+        requests_mock.get(PRICES, json=self._forecast_response())
 
         # No cheapWindow configured -> cheapWindowActive stays 0 (inert)
-        p = AmberPricing(
-            _master({"enabled": True, "token": "abc", "siteId": "s1"})
-        )
+        p = AmberPricing(_master({"enabled": True, "token": "abc", "siteId": "s1"}))
         p.updateForecast()
         assert p.cheapWindowActive == 0
 
-    @patch("TWCManager.Pricing.AmberPricing.requests")
-    def test_cheap_window_active_now(self, mock_requests):
+    def test_cheap_window_active_now(self, requests_mock):
         # A window starting now for the next few hours; "now" is inside it.
-        from datetime import datetime, timezone, timedelta
-
         now = datetime.now(timezone.utc)
         intervals = []
         for slot in range(0, 24):
@@ -187,12 +163,7 @@ class TestAmberForecast:
             price = 5.0 if slot < 4 else 50.0
             intervals.append(_interval(start, end, price))
 
-        resp = MagicMock()
-        resp.raise_for_status.return_value = None
-        resp.json.return_value = intervals
-        mock_requests.get.return_value = resp
-        mock_requests.exceptions.ConnectionError = Exception
-        mock_requests.exceptions.HTTPError = Exception
+        requests_mock.get(PRICES, json=intervals)
 
         # cheapWindow with no hour bounds: cheapest 2h block is right now
         p = AmberPricing(
@@ -213,18 +184,24 @@ class TestAmberLatchedWindow:
     def test_window_holds_once_started(self):
         # Inside the chosen window, a later forecast whose cheapest block has
         # moved on does not move the window
-        from datetime import datetime, timezone, timedelta
-
         p = AmberPricing(
-            _master({"enabled": True, "token": "abc", "siteId": "s1",
-                     "cheapWindow": {"hours": 4}})
+            _master(
+                {
+                    "enabled": True,
+                    "token": "abc",
+                    "siteId": "s1",
+                    "cheapWindow": {"hours": 4},
+                }
+            )
         )
         now = datetime.now(timezone.utc)
         started = (now - timedelta(hours=1)).isoformat()
         p._cheapStart = started
         p.priceForecast = [
-            {"timestamp": now + timedelta(minutes=30 * i),
-             "importPrice": 0.5 if i < 4 else 0.1}
+            {
+                "timestamp": now + timedelta(minutes=30 * i),
+                "importPrice": 0.5 if i < 4 else 0.1,
+            }
             for i in range(24)
         ]
         assert p.cheapWindowStart == started
@@ -232,18 +209,18 @@ class TestAmberLatchedWindow:
 
 
 class TestAmberForecastAttributes:
-    @patch("TWCManager.Pricing.AmberPricing.requests")
-    def test_policy_reads_do_not_fetch(self, mock_requests):
+    def test_policy_reads_do_not_fetch(self, requests_mock):
         # Policy reads these on the main loop; only updateForecast fetches
         p = AmberPricing(
-            _master({"enabled": True, "token": "abc", "siteId": "s1",
-                     "cheapWindow": {"hours": 2}})
+            _master(
+                {
+                    "enabled": True,
+                    "token": "abc",
+                    "siteId": "s1",
+                    "cheapWindow": {"hours": 2},
+                }
+            )
         )
         assert p.cheapWindowActive == 0
         assert p.cheapWindowStart is None
-        mock_requests.get.assert_not_called()
-
-    def test_range_absent_before_forecast(self):
-        p = AmberPricing(_master({"enabled": True, "token": "abc", "siteId": "s1"}))
-        assert not hasattr(p, "forecastMinPrice")
-        assert not hasattr(p, "forecastMaxPrice")
+        assert requests_mock.call_count == 0

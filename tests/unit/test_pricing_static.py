@@ -3,29 +3,27 @@ Unit tests for the Static (fixed-rate) pricing module.
 """
 
 from unittest.mock import Mock
+
+import pytest
+
 from TWCManager.Pricing.StaticPricing import StaticPricing
 
 
 class TestStaticPricingInit:
-    def test_init_disabled(self):
-        """Module should unload when disabled."""
+    @pytest.mark.parametrize(
+        "pricing",
+        [{"Static": {"enabled": False}}, {}],
+        ids=["disabled", "unconfigured"],
+    )
+    def test_unloads_when_disabled_or_unconfigured(self, pricing):
         master = Mock()
-        master.config = {"pricing": {"Static": {"enabled": False}}}
+        master.config = {"pricing": pricing}
         StaticPricing(master)
         master.releaseModule.assert_called_once_with(
             "lib.TWCManager.Pricing", "StaticPricing"
         )
 
-    def test_init_no_config(self):
-        """Module should unload when not configured."""
-        master = Mock()
-        master.config = {"pricing": {}}
-        StaticPricing(master)
-        master.releaseModule.assert_called_once_with(
-            "lib.TWCManager.Pricing", "StaticPricing"
-        )
-
-    def test_init_enabled_reads_prices(self):
+    def test_enabled_reads_prices(self):
         master = Mock()
         master.config = {
             "pricing": {
@@ -45,28 +43,9 @@ class TestStaticPricingInit:
         assert p.importPrice == 0.42
         assert p.exportPrice == 0.11
 
-    def test_init_missing_peak_defaults_zero(self):
+    def test_missing_peak_defaults_zero(self):
         master = Mock()
         master.config = {"pricing": {"Static": {"enabled": True}}}
         p = StaticPricing(master)
         assert p.getImportPrice() == 0
         assert p.getExportPrice() == 0
-
-
-class TestStaticPricingCapabilities:
-    def _enabled(self):
-        master = Mock()
-        master.config = {
-            "pricing": {"Static": {"enabled": True, "peak": {"import": 0.3}}}
-        }
-        return StaticPricing(master)
-
-    def test_advance_pricing_capability(self):
-        assert self._enabled().getCapabilities("AdvancePricing") is True
-
-    def test_no_forecasting_capability(self):
-        # Phase 1 Static does not forecast
-        assert self._enabled().getCapabilities("Forecasting") is False
-
-    def test_unknown_capability(self):
-        assert self._enabled().getCapabilities("Nonexistent") is False

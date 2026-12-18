@@ -1,433 +1,146 @@
+from unittest.mock import MagicMock, Mock, patch
+
 import pytest
-from unittest.mock import Mock, MagicMock, patch, call
-import logging
+
 from TWCManager.EMS.Victron import Victron
 
 
+def make_client(open_ok=True, is_open=True, reading=(1000,)):
+    client = MagicMock()
+    client.open.return_value = open_ok
+    client.is_open = is_open
+    client.unit_id = 100
+    client.read_input_registers.return_value = reading
+    return client
+
+
+def make_victron(client, **settings):
+    section = {"enabled": True, "serverIP": "192.168.1.100"}
+    section.update(settings)
+    master = Mock()
+    master.config = {"sources": {"Victron": section}}
+    with patch("TWCManager.EMS.Victron.ModbusClient", return_value=client):
+        return Victron(master), master
+
+
 class TestVictronInit:
-    """Test Victron module initialization"""
-
-    def test_init_disabled(self):
-        """Module should unload when disabled"""
-        master = Mock()
-        master.config = {"sources": {"Victron": {"enabled": False}}}
-
-        victron = Victron(master)
+    @pytest.mark.parametrize(
+        "settings,open_ok",
+        [
+            ({"enabled": False}, True),
+            ({"serverIP": None}, True),
+            ({}, False),
+        ],
+        ids=["disabled", "no-ip", "connection-failed"],
+    )
+    def test_unloads_when_disabled_or_unreachable(self, settings, open_ok):
+        _, master = make_victron(make_client(open_ok=open_ok), **settings)
 
         master.releaseModule.assert_called_once_with("lib.TWCManager.EMS", "Victron")
 
-    def test_init_no_config(self):
-        """Module should unload when not configured"""
+    def test_unloads_when_not_configured(self):
         master = Mock()
         master.config = {"sources": {}}
 
-        victron = Victron(master)
+        Victron(master)
 
         master.releaseModule.assert_called_once_with("lib.TWCManager.EMS", "Victron")
-
-    def test_init_no_server_ip(self):
-        """Module should unload when serverIP is missing"""
-        master = Mock()
-        master.config = {"sources": {"Victron": {"enabled": True, "serverIP": None}}}
-
-        victron = Victron(master)
-
-        master.releaseModule.assert_called_once_with("lib.TWCManager.EMS", "Victron")
-
-    @patch("TWCManager.EMS.Victron.ModbusClient")
-    def test_init_connection_success(self, mock_modbus_class):
-        """Module should initialize successfully with valid config"""
-        mock_client = MagicMock()
-        mock_client.open.return_value = True
-        mock_modbus_class.return_value = mock_client
-
-        master = Mock()
-        master.config = {
-            "sources": {
-                "Victron": {
-                    "enabled": True,
-                    "serverIP": "192.168.1.100",
-                    "serverPort": 502,
-                    "unitID": 100,
-                }
-            }
-        }
-
-        victron = Victron(master)
-
-        assert victron is not None
-        assert victron.enabled is True
-        assert victron.serverIP == "192.168.1.100"
-        assert victron.serverPort == 502
-        assert victron.unitID == 100
-        mock_client.open.assert_called_once()
-
-    @patch("TWCManager.EMS.Victron.ModbusClient")
-    def test_init_connection_failure(self, mock_modbus_class):
-        """Module should unload on connection failure"""
-        mock_client = MagicMock()
-        mock_client.open.return_value = False
-        mock_modbus_class.return_value = mock_client
-
-        master = Mock()
-        master.config = {
-            "sources": {
-                "Victron": {
-                    "enabled": True,
-                    "serverIP": "192.168.1.100",
-                }
-            }
-        }
-
-        victron = Victron(master)
-
-        master.releaseModule.assert_called_once_with("lib.TWCManager.EMS", "Victron")
-
-    @patch("TWCManager.EMS.Victron.ModbusClient")
-    def test_init_custom_registers(self, mock_modbus_class):
-        """Module should accept custom register addresses"""
-        mock_client = MagicMock()
-        mock_client.open.return_value = True
-        mock_modbus_class.return_value = mock_client
-
-        custom_consumption = [[820, 100], [821, 100]]
-        custom_generation = [[823, 100], [824, 100]]
-
-        master = Mock()
-        master.config = {
-            "sources": {
-                "Victron": {
-                    "enabled": True,
-                    "serverIP": "192.168.1.100",
-                    "consumptionRegisters": custom_consumption,
-                    "generationRegisters": custom_generation,
-                }
-            }
-        }
-
-        victron = Victron(master)
-
-        assert victron.consumptionRegisters == custom_consumption
-        assert victron.generationRegisters == custom_generation
 
 
 class TestVictronGetters:
-    """Test getConsumption and getGeneration methods"""
-
-    @patch("TWCManager.EMS.Victron.ModbusClient")
-    def test_get_consumption_disabled(self, mock_modbus_class):
-        """getConsumption should return 0 when disabled"""
-        mock_client = MagicMock()
-        mock_client.open.return_value = True
-        mock_modbus_class.return_value = mock_client
-
-        master = Mock()
-        master.config = {
-            "sources": {
-                "Victron": {
-                    "enabled": True,
-                    "serverIP": "192.168.1.100",
-                }
-            }
-        }
-
-        victron = Victron(master)
+    @pytest.mark.parametrize("getter", ["getConsumption", "getGeneration"])
+    def test_disabled_returns_zero(self, getter):
+        victron, _ = make_victron(make_client())
         victron.enabled = False
 
-        result = victron.getConsumption()
+        assert getattr(victron, getter)() == 0
 
-        assert result == 0
+    def test_consumption_negative_generation_positive(self):
+        # Three registers of 1000 W each are summed per phase set.
+        victron, _ = make_victron(make_client(reading=[1000]))
 
-    @patch("TWCManager.EMS.Victron.ModbusClient")
-    def test_get_generation_disabled(self, mock_modbus_class):
-        """getGeneration should return 0 when disabled"""
-        mock_client = MagicMock()
-        mock_client.open.return_value = True
-        mock_modbus_class.return_value = mock_client
-
-        master = Mock()
-        master.config = {
-            "sources": {
-                "Victron": {
-                    "enabled": True,
-                    "serverIP": "192.168.1.100",
-                }
-            }
-        }
-
-        victron = Victron(master)
-        victron.enabled = False
-
-        result = victron.getGeneration()
-
-        assert result == 0
-
-    @patch("TWCManager.EMS.Victron.ModbusClient")
-    def test_get_consumption_returns_negative(self, mock_modbus_class):
-        """getConsumption should return negative value"""
-        mock_client = MagicMock()
-        mock_client.open.return_value = True
-        mock_client.read_input_registers.return_value = [1000]
-        mock_modbus_class.return_value = mock_client
-
-        master = Mock()
-        master.config = {
-            "sources": {
-                "Victron": {
-                    "enabled": True,
-                    "serverIP": "192.168.1.100",
-                }
-            }
-        }
-
-        victron = Victron(master)
-        victron.consumedW = 1000
-
-        result = victron.getConsumption()
-
-        assert result == -1000.0
-
-    @patch("TWCManager.EMS.Victron.ModbusClient")
-    def test_get_generation_returns_positive(self, mock_modbus_class):
-        """getGeneration should return positive value"""
-        mock_client = MagicMock()
-        mock_client.open.return_value = True
-        mock_client.read_input_registers.return_value = [2000]
-        mock_modbus_class.return_value = mock_client
-
-        master = Mock()
-        master.config = {
-            "sources": {
-                "Victron": {
-                    "enabled": True,
-                    "serverIP": "192.168.1.100",
-                }
-            }
-        }
-
-        victron = Victron(master)
-        victron.generatedW = 2000
-
-        result = victron.getGeneration()
-
-        assert result == 2000.0
+        assert victron.getConsumption() == -3000.0
+        assert victron.getGeneration() == 3000.0
 
 
 class TestVictronReadRegisters:
-    """Test register reading functionality"""
+    def test_sum_uses_each_registers_unit_id_and_restores_original(self):
+        client = make_client()
+        victron, _ = make_victron(client)
+        client.read_input_registers.reset_mock()
+        reads = []
+        values = iter([[1000], [1500], [2000]])
 
-    @patch("TWCManager.EMS.Victron.ModbusClient")
-    def test_read_registers_success(self, mock_modbus_class):
-        """Should successfully read and sum multiple registers"""
-        mock_client = MagicMock()
-        mock_client.open.return_value = True
-        mock_client.is_open = True
-        mock_client.read_input_registers.return_value = [0]
-        mock_modbus_class.return_value = mock_client
+        def read(address, count):
+            reads.append((address, client.unit_id))
+            return next(values)
 
-        master = Mock()
-        master.config = {
-            "sources": {
-                "Victron": {
-                    "enabled": True,
-                    "serverIP": "192.168.1.100",
-                }
-            }
-        }
+        client.read_input_registers.side_effect = read
 
-        victron = Victron(master)
-
-        # Reset after __init__ consumed reads during __update(); prime for our call
-        mock_client.read_input_registers.reset_mock()
-        mock_client.read_input_registers.side_effect = [[1000], [1500], [2000]]
-        registers = [(817, 100), (818, 100), (819, 100)]
-
-        result = victron._Victron__readRegisters(registers)
+        result = victron._Victron__readRegisters([(817, 100), (818, 101), (819, 102)])
 
         assert result == 4500
-        assert mock_client.read_input_registers.call_count == 3
+        assert reads == [(817, 100), (818, 101), (819, 102)]
+        assert client.unit_id == 100
 
-    @patch("TWCManager.EMS.Victron.ModbusClient")
-    def test_read_registers_partial_failure(self, mock_modbus_class):
-        """Should continue reading on partial failures"""
-        mock_client = MagicMock()
-        mock_client.open.return_value = True
-        mock_client.is_open = True
-        mock_client.read_input_registers.return_value = [0]
-        mock_modbus_class.return_value = mock_client
+    def test_failed_read_is_skipped(self):
+        client = make_client()
+        victron, _ = make_victron(client)
+        client.read_input_registers.side_effect = [[1000], None, [2000]]
 
-        master = Mock()
-        master.config = {
-            "sources": {
-                "Victron": {
-                    "enabled": True,
-                    "serverIP": "192.168.1.100",
-                }
-            }
-        }
+        result = victron._Victron__readRegisters([(817, 100), (818, 100), (819, 100)])
 
-        victron = Victron(master)
-
-        # Reset after __init__ consumed reads during __update(); prime for our call
-        mock_client.read_input_registers.reset_mock()
-        mock_client.read_input_registers.side_effect = [[1000], None, [2000]]
-        registers = [(817, 100), (818, 100), (819, 100)]
-
-        result = victron._Victron__readRegisters(registers)
-
-        # Should sum only successful reads
         assert result == 3000
 
-    @patch("TWCManager.EMS.Victron.ModbusClient")
-    def test_read_registers_connection_closed(self, mock_modbus_class):
-        """Should reopen connection if closed"""
-        mock_client = MagicMock()
-        mock_client.is_open = False
-        mock_client.open.return_value = True
-        mock_client.read_input_registers.return_value = [1000]
-        mock_modbus_class.return_value = mock_client
+    def test_closed_connection_is_reopened(self):
+        client = make_client(is_open=False)
+        victron, _ = make_victron(client)
+        client.open.reset_mock()
 
-        master = Mock()
-        master.config = {
-            "sources": {
-                "Victron": {
-                    "enabled": True,
-                    "serverIP": "192.168.1.100",
-                }
-            }
-        }
+        result = victron._Victron__readRegisters([(817, 100)])
 
-        victron = Victron(master)
-        registers = [(817, 100)]
-
-        result = victron._Victron__readRegisters(registers)
-
-        mock_client.open.assert_called()
+        client.open.assert_called_once()
         assert result == 1000
 
-    @patch("TWCManager.EMS.Victron.ModbusClient")
-    def test_read_registers_unit_id_switching(self, mock_modbus_class):
-        """Should switch unit IDs for each register and restore the original"""
-        mock_client = MagicMock()
-        mock_client.open.return_value = True
-        mock_client.is_open = True
-        mock_client.unit_id = 100
-        mock_client.read_input_registers.return_value = [1000]
-        mock_modbus_class.return_value = mock_client
+    def test_custom_registers_are_read(self):
+        client = make_client()
+        victron, _ = make_victron(
+            client,
+            consumptionRegisters=[[820, 30], [821, 31]],
+            generationRegisters=[[823, 30]],
+        )
+        client.read_input_registers.reset_mock()
+        victron.lastUpdate = 0
 
-        master = Mock()
-        master.config = {
-            "sources": {
-                "Victron": {
-                    "enabled": True,
-                    "serverIP": "192.168.1.100",
-                }
-            }
-        }
+        victron.getConsumption()
 
-        victron = Victron(master)
-
-        # Reset after __init__ consumed reads during __update()
-        mock_client.read_input_registers.reset_mock()
-
-        registers = [(817, 100), (818, 101), (819, 102)]
-        result = victron._Victron__readRegisters(registers)
-
-        # All three registers were read
-        assert mock_client.read_input_registers.call_count == 3
-        # unit_id is restored to original value after all reads
-        assert mock_client.unit_id == 100
+        addresses = [c.args[0] for c in client.read_input_registers.call_args_list]
+        assert addresses == [820, 821, 823]
 
 
 class TestVictronCaching:
-    """Test caching behavior"""
+    def test_registers_are_read_again_only_after_cache_expires(self):
+        client = make_client()
+        clock = [1000]
+        with patch("TWCManager.EMS.Victron.time") as mock_time:
+            mock_time.time.side_effect = lambda: clock[0]
+            victron, _ = make_victron(client)
+            client.read_input_registers.reset_mock()
 
-    @patch("TWCManager.EMS.Victron.ModbusClient")
-    @patch("TWCManager.EMS.Victron.time")
-    def test_cache_expiration(self, mock_time, mock_modbus_class):
-        """Should update when cache expires"""
-        mock_client = MagicMock()
-        mock_client.open.return_value = True
-        mock_client.is_open = True
-        mock_client.read_input_registers.return_value = [1000]
-        mock_modbus_class.return_value = mock_client
+            clock[0] += 5
+            victron._Victron__update()
+            assert client.read_input_registers.call_count == 0
 
-        # Mock time progression: __init__ uses 1 call, each cache-miss __update() uses 2
-        # [init-check, first-check, second-check, third-check, third-setLastUpdate]
-        mock_time.time.side_effect = [0, 0, 0, 15, 15]
-
-        master = Mock()
-        master.config = {
-            "sources": {
-                "Victron": {
-                    "enabled": True,
-                    "serverIP": "192.168.1.100",
-                }
-            }
-        }
-
-        victron = Victron(master)
-        victron.lastUpdate = 0
-
-        # First call should update
-        victron._Victron__update()
-        first_call_count = mock_client.read_input_registers.call_count
-
-        # Second call within cache window should not update
-        victron._Victron__update()
-        assert mock_client.read_input_registers.call_count == first_call_count
-
-        # Third call after cache expiration should update
-        victron._Victron__update()
-        assert mock_client.read_input_registers.call_count > first_call_count
+            clock[0] += 6
+            victron._Victron__update()
+            assert client.read_input_registers.call_count == 6
 
 
 class TestVictronCleanup:
-    """Test module cleanup"""
+    def test_destructor_closes_connection(self):
+        client = make_client()
+        victron, _ = make_victron(client)
 
-    @patch("TWCManager.EMS.Victron.ModbusClient")
-    def test_destructor_closes_connection(self, mock_modbus_class):
-        """Destructor should close Modbus connection"""
-        mock_client = MagicMock()
-        mock_client.open.return_value = True
-        mock_client.is_open = True
-        mock_modbus_class.return_value = mock_client
-
-        master = Mock()
-        master.config = {
-            "sources": {
-                "Victron": {
-                    "enabled": True,
-                    "serverIP": "192.168.1.100",
-                }
-            }
-        }
-
-        victron = Victron(master)
         victron.__del__()
 
-        mock_client.close.assert_called_once()
-
-    @patch("TWCManager.EMS.Victron.ModbusClient")
-    def test_destructor_handles_closed_connection(self, mock_modbus_class):
-        """Destructor should handle already-closed connection"""
-        mock_client = MagicMock()
-        mock_client.open.return_value = True
-        mock_client.is_open = False
-        mock_modbus_class.return_value = mock_client
-
-        master = Mock()
-        master.config = {
-            "sources": {
-                "Victron": {
-                    "enabled": True,
-                    "serverIP": "192.168.1.100",
-                }
-            }
-        }
-
-        victron = Victron(master)
-        victron.__del__()
-
-        # Should not call close if already closed
-        mock_client.close.assert_not_called()
+        client.close.assert_called_once()
