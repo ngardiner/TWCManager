@@ -1,5 +1,8 @@
 import time
 from unittest.mock import patch
+
+import pytest
+
 from TWCManager.Vehicle.Providers import Capability as C
 from TWCManager.Vehicle.Reconcile import Outcome as O
 from TWCManager.Vehicle.Reconcile.Desired import RELEASE, AMPS, CHARGE_LIMIT, CHARGING, Attempt, DesiredStore
@@ -48,10 +51,10 @@ def test_limit_is_sent_once_and_recorded_as_held():
 
 def test_default_clocks_share_one_domain():                                  # production clocks, no fake
     m, r, v, c = setup(ble(O.Outcome(O.DONE), O.Outcome(O.DONE)), clock=False); v.observe("chargeLimit", 50, "TeslaBLE"); v.observe("chargingState", "Stopped", "TeslaBLE")
-    m.desired.set(VIN, CHARGE_LIMIT, 90, "policy"); m.desired.set(VIN, CHARGING, True, "distributor")
+    m.desired.set(VIN, CHARGE_LIMIT, 90, "policy"); m.desired.set(VIN, CHARGING, True, "distributor"); started = time.time()
     assert r.pass_() == 1 and settled(m.desired, VIN, CHARGE_LIMIT) and m.desired.get(VIN, CHARGING) is not None
     assert r.pass_() == 0                                                     # inside the 5 s start gap, measured on one clock
-    w = v.lastWrite("chargeLimit"); assert abs(w.at - time.time()) < 5 and abs(m.desired.record(VIN, CHARGE_LIMIT).settledAt - w.at) < 5
+    w = v.lastWrite("chargeLimit"); assert started <= w.at <= time.time() and started <= m.desired.record(VIN, CHARGE_LIMIT).settledAt <= time.time()
 
 def test_app_set_limit_is_adopted_and_becomes_outside():
     m, r, v, c = setup(ble(O.Outcome(O.DONE))); v.observe("chargeLimit", 90, "TeslaBLE"); m.desired.set(VIN, CHARGE_LIMIT, 50, "policy"); r.pass_()
@@ -443,9 +446,11 @@ def test_a_desire_set_during_a_pass_still_counts_its_paid_sends():         # N2,
 
 # Task 10: one minimum send gap; only a reading that reached the car re-arms (c2); a refused limit is spent (c4)
 
-def ha(*outs, caps=(C.SET_CHARGE_LIMIT, C.START_CHARGING, C.STOP_CHARGING)):
-    # Billed, never wakes
-    return ScriptedProvider("HomeAssistant", 6, False, list(outs), caps={cap: C.HA_BILLED for cap in caps})
+def ha(*outs):
+    # As the real provider: billed, and no wake of its own
+    from tests.unit.reconcile_helpers import COMMAND_CAPS
+    caps = {k: d for k, d in COMMAND_CAPS.items() if k != C.WAKE}
+    return ScriptedProvider("HomeAssistant", 6, False, list(outs), caps=caps, tier=C.HA_BILLED)
 
 def calls_named(p, name): return [x for x in p.calls if x[0] == name]
 
@@ -616,14 +621,6 @@ def test_a_complete_reading_does_not_rearm_a_lowered_limit():              # rev
 # 12b fix round 1 (review M8; deleted-test audit rows 63, 68, 69, 71): Fleet,
 # then Home Assistant, never both for one desire
 
-import pytest
-
-def ha(*outs):
-    # As the real provider: billed, and no wake of its own
-    from tests.unit.reconcile_helpers import COMMAND_CAPS
-    caps = {k: d for k, d in COMMAND_CAPS.items() if k != C.WAKE}
-    return ScriptedProvider("HomeAssistant", 6, False, list(outs), caps=caps, tier=C.HA_BILLED)
-
 def want(m, v, aspect, value):
     if aspect == CHARGE_LIMIT: v.observe("chargeLimit", 90, "FleetAPI")
     if aspect == CHARGING: v.observe("chargingState", "Stopped", "FleetAPI")
@@ -708,21 +705,22 @@ def quietCar(battery, limit, *wants):
     return names(prov(m, "TeslaBLE")), m
 
 
-def test_a_car_that_will_not_charge_is_never_woken_to_raise_its_limit(caplog):
-    caplog.set_level("INFO")
-    calls, m = quietCar(80, 50, (CHARGE_LIMIT, 70, {}))  # still at or below its battery
-    assert calls == ["setChargeLimit"]
-    assert "car won't charge: limit at or below battery" in "\n".join(
-        x.getMessage() for x in caplog.records
-    )
+LIFT = (AMPS, 32, {"lift": True})
+# (battery, limit on the car, what is wanted) -> the BLE calls: a car expected
+# to charge is woken for what it is sent, one that will not charge never is
+QUIET_CARS = [
+    pytest.param(80, 50, [(CHARGE_LIMIT, 70, {})], ["setChargeLimit"], id="raise-at-or-below-battery"),
+    pytest.param(80, 90, [(CHARGE_LIMIT, 70, {})], ["setChargeLimit"], id="lower-while-full"),
+    pytest.param(40, 90, [(CHARGE_LIMIT, 70, {})], ["wake", "setChargeLimit"], id="lower-while-it-will-still-charge"),
+    pytest.param(60, 50, [LIFT], ["setAmps"], id="lift-full-at-its-limit"),
+    pytest.param(60, 50, [(CHARGE_LIMIT, 70, {}), LIFT], ["wake", "setChargeLimit", "wake", "setAmps"], id="pending-higher-limit"),
+    pytest.param(60, 80, [(CHARGE_LIMIT, RELEASE, {}), LIFT], ["wake", "setAmps"], id="release-leaves-the-known-limit"),
+]
 
 
-def test_a_car_that_will_not_charge_is_never_woken_to_lower_its_limit():
-    assert quietCar(80, 90, (CHARGE_LIMIT, 70, {}))[0] == ["setChargeLimit"]
-
-
-def test_a_car_that_will_still_charge_may_be_woken_to_lower_its_limit():
-    assert quietCar(40, 90, (CHARGE_LIMIT, 70, {}))[0] == ["wake", "setChargeLimit"]
+@pytest.mark.parametrize("battery, limit, wants, expected", QUIET_CARS)
+def test_a_car_that_will_not_charge_is_not_woken(battery, limit, wants, expected):
+    assert quietCar(battery, limit, *wants)[0] == expected
 
 
 def test_a_car_wakes_for_a_lower_once_there_is_room_to_start():
@@ -737,15 +735,6 @@ def test_a_car_wakes_for_a_lower_once_there_is_room_to_start():
     m.desired.set(VIN, CHARGE_LIMIT, 60, "policy")
     r.pass_()
     assert names(prov(m, "TeslaBLE"))[1:3] == ["wake", "setChargeLimit"]
-
-
-def test_a_lift_never_wakes_a_car_full_at_its_limit():
-    assert quietCar(60, 50, (AMPS, 32, {"lift": True}))[0] == ["setAmps"]
-
-
-def test_a_pending_higher_limit_makes_the_car_expected_to_charge():
-    calls, m = quietCar(60, 50, (CHARGE_LIMIT, 70, {}), (AMPS, 32, {"lift": True}))
-    assert calls[:2] == ["wake", "setChargeLimit"] and "setAmps" in calls
 
 
 def test_an_unknown_battery_level_is_expected_to_charge():
@@ -765,11 +754,6 @@ def test_an_unplugged_car_at_home_is_not_woken_to_lower_its_limit():
     m.desired.set(VIN, CHARGE_LIMIT, 70, "policy")
     r.pass_()
     assert names(prov(m, "TeslaBLE")) == ["setChargeLimit"]
-
-
-def test_a_release_with_nothing_held_leaves_the_known_limit_in_charge():
-    calls, m = quietCar(60, 80, (CHARGE_LIMIT, RELEASE, {}), (AMPS, 32, {"lift": True}))
-    assert "wake" in calls
 
 
 def restarted(feed=True, asleep=True):

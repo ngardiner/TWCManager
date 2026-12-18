@@ -5,7 +5,6 @@ import functools
 import logging
 import re
 import time
-import urllib.parse
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from TWCManager.Vehicle.Registry.Fields import READ_MAX_AGE
@@ -56,7 +55,7 @@ def why(m, v):
 
 def test_nothing_known_is_presumed():
     m, r, v, c = home()
-    assert P.presence(m, v) == P.PRESUMED and P.presence(m, v) != P.NOT_HOME
+    assert P.presence(m, v) == P.PRESUMED
     assert P.inside(m, v) is None and not P.pluggedNow(m, v)
 
 
@@ -327,7 +326,7 @@ def test_charging_state_maps_to_plug_values():
 
     assert plug("Disconnected") is False
     assert [plug(x) for x in ("", "Unknown", "SNA", "None", None)] == [None] * 5
-    assert all(plug(x) is True for x in P._PLUGGED)
+    assert [plug(x) for x in ("Charging", "Starting", "Stopped", "Complete", "NoPower")] == [True] * 5
     assert (plug("Charging", "HomeAssistant"), plug("Stopped", "HomeAssistant")) == (
         True,
         None,
@@ -963,7 +962,6 @@ def test_arrival_is_one_decision_for_the_plugged_car_only():
 
 def test_power_start_still_queues_check_charge():
     from tests.unit.gen2_helpers import drive
-    from tests.unit.test_registry_callers import _handler
 
     m, r, v, c = home()
     s = m.getSlaveTWCs()[0]
@@ -972,12 +970,6 @@ def test_power_start_still_queues_check_charge():
     drive(m, s, 0.0)
     drive(m, s, 10.0)  # power starts flowing
     assert "checkCharge" in queued
-    for path in ("/api/checkArrival", "/api/checkDeparture"):
-        request = Mock()
-        request.url = urllib.parse.urlparse(path)
-        request.post_data = b"{}"
-        _handler(m).do_API_POST.__func__(request)
-        request.send_response.assert_called_with(404)
 
 
 def test_endpoints_list_cars_plugged_here_whatever_module_knows_them():

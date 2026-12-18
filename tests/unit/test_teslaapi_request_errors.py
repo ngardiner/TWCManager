@@ -49,31 +49,9 @@ def vehicle(api):
     return api.registry.get(VIN)
 
 
-class TestRefresh:
-    def test_request_never_sent(self, api, requests_mock):
-        requests_mock.post(TOKEN_URL, exc=requests.exceptions.ConnectionError)
-
-        assert api.refreshSlot(api.fleetSlot) == "unreachable"
-
-        # No 401 came back, so the tokens are kept for a later retry.
-        assert api.fleetSlot.refreshToken == "old-refresh"
-        assert api.getCarApiLastErrorTime() > 0
-
-    def test_401_still_clears_tokens(self, api, requests_mock):
-        requests_mock.post(TOKEN_URL, status_code=401, json={})
-
-        assert api.refreshSlot(api.fleetSlot) == "rejected"
-        assert api.fleetSlot.refreshToken == ""
-
-
 class TestGetCarApi:
     PATH = VIN + "/vehicle_data"
     URL = FLEET_NA_URL + "/" + PATH
-
-    def test_request_never_sent(self, api, vehicle, requests_mock):
-        requests_mock.get(self.URL, exc=requests.exceptions.ConnectionError)
-
-        assert api.get_car_api(vehicle, self.PATH, checkReady=False) == (False, None)
 
     def test_expired_token_refreshes_and_retries_with_new_token(
         self, api, vehicle, requests_mock

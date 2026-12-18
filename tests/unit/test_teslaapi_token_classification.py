@@ -38,6 +38,42 @@ def proxy_api():
     return new_api(teslaProxy=PROXY, teslaProxyCert=PROXY_CERT)
 
 
+# (token, slot, base URL): each way a token can name its API
+CLASSIFIED = [
+    pytest.param(
+        make_jwt(aud="https://owner-api.teslamotors.com/"),
+        "owner",
+        OWNER_URL,
+        id="aud-plain-string",
+    ),
+    pytest.param(fleet_token(ou_code="EU"), "fleet", EU_URL, id="ou-code-region"),
+    pytest.param(
+        make_jwt(aud=["https://fleet-api.prd.eu.vn.cloud.tesla.com"]),
+        "fleet",
+        EU_URL,
+        id="aud-host-without-ou-code",
+    ),
+    pytest.param(
+        make_jwt(aud=["https://fleet-api.prd.xx.vn.cloud.tesla.com"]),
+        "fleet",
+        NA_URL,
+        id="unknown-fleet-host-defaults-to-na",
+    ),
+    pytest.param(make_jwt(ou_code="NA"), "fleet", NA_URL, id="ou-code-alone"),
+    pytest.param(
+        make_jwt(aud=None, ou_code="EU"), "fleet", EU_URL, id="null-aud-uses-ou-code"
+    ),
+]
+
+
+@pytest.mark.parametrize("token, slot, url", CLASSIFIED)
+def test_token_shape_picks_slot_and_base_url(token, slot, url):
+    api = new_api()
+    assert api.storeToken(token) == "success"
+    assert getattr(api, slot + "Slot").baseURL == url
+    assert (api.slotFor("command") is None) == (slot == "owner")
+
+
 class TestOwnerToken:
     def test_live_teslamate_token_is_owner_api_read_only(self):
         api = new_api()
@@ -51,11 +87,6 @@ class TestOwnerToken:
         assert proxy_api.slotFor("command") is None
         # The proxy's certificate must not be used to verify owner-api.
         assert proxy_api.ownerSlot.verifyCert is True
-
-    def test_aud_as_plain_string(self):
-        api = new_api()
-        api.storeToken(make_jwt(aud="https://owner-api.teslamotors.com/"))
-        assert api.ownerSlot.baseURL == OWNER_URL
 
 
 class TestFleetToken:
@@ -71,27 +102,6 @@ class TestFleetToken:
         assert proxy_api.fleetSlot.baseURL == PROXY_URL
         assert proxy_api.readOnly is False
         assert proxy_api.fleetSlot.verifyCert == PROXY_CERT
-
-    def test_ou_code_selects_region(self):
-        api = new_api()
-        api.storeToken(fleet_token(ou_code="EU"))
-        assert api.fleetSlot.baseURL == EU_URL
-
-    def test_no_ou_code_matches_aud_host(self):
-        api = new_api()
-        api.storeToken(make_jwt(aud=["https://fleet-api.prd.eu.vn.cloud.tesla.com"]))
-        assert api.fleetSlot.baseURL == EU_URL
-
-    def test_no_ou_code_unknown_fleet_host_defaults_to_na(self):
-        api = new_api()
-        api.storeToken(make_jwt(aud=["https://fleet-api.prd.xx.vn.cloud.tesla.com"]))
-        assert api.fleetSlot.baseURL == NA_URL
-
-    def test_ou_code_alone_is_fleet(self):
-        api = new_api()
-        api.storeToken(make_jwt(ou_code="NA"))
-        assert api.fleetSlot.baseURL == NA_URL
-        assert api.readOnly is False
 
 
 def nothing_stored(api):
@@ -142,26 +152,19 @@ class TestOddAud:
     """aud is normally a string or a list; other shapes must not raise out of
     storeToken."""
 
-    def test_null_aud_falls_through_to_ou_code(self):
-        api = new_api()
-        assert api.storeToken(make_jwt(aud=None, ou_code="EU")) == "success"
-        assert api.fleetSlot.baseURL == EU_URL
-        assert api.readOnly is False
-
-    def test_null_aud_without_ou_code_is_unknown(self):
-        api = new_api()
-        assert api.storeToken(make_jwt(aud=None)) == "unknown_type"
-        assert nothing_stored(api)
-
     @pytest.mark.parametrize(
-        "aud",
-        [42, {"host": "https://owner-api.teslamotors.com/"}, True],
-        ids=["number", "object", "boolean"],
+        "aud, ou_code",
+        [
+            (None, None),
+            (42, "NA"),
+            ({"host": "https://owner-api.teslamotors.com/"}, "NA"),
+            (True, "NA"),
+        ],
+        ids=["null", "number", "object", "boolean"],
     )
-    def test_other_aud_types_are_unknown(self, aud):
+    def test_other_aud_types_are_unknown(self, aud, ou_code):
         api = new_api()
-        token = make_jwt(aud=aud, ou_code="NA")
-        assert api.storeToken(token) == "unknown_type"
+        assert api.storeToken(make_jwt(aud=aud, ou_code=ou_code)) == "unknown_type"
         assert nothing_stored(api)
         assert api.readOnly is True
 

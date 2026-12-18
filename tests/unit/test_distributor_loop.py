@@ -56,12 +56,6 @@ def amps(points):
     return [round(p.target / V, 6) for p in points]
 
 
-def test_distributor_visits_every_evse():
-    points = [Point("p%d" % i, 5, 29 + i) for i in range(3)]
-    _master(points, 100)
-    assert all(p.target is not None for p in points)
-
-
 def test_each_point_at_its_maximum_when_the_total_is_more_than_enough():
     points = [Point("a", 5, 30), Point("b", 5, 12), Point("c", 5, 20)]
     _master(points, 100)

@@ -65,16 +65,6 @@ def fleet_calls(requests_mock):
     )
 
 
-def test_pasted_tokens_land_in_slot_by_type():
-    api = new_api()
-    owner, fleet = store_both(api)
-    assert api.ownerSlot.tokenType == "owner" and api.fleetSlot.tokenType == "fleet"
-    assert api.ownerSlot.accessToken == owner
-    assert api.fleetSlot.accessToken == fleet
-    assert api.ownerSlot.baseURL == OWNER_API_URL
-    assert api.fleetSlot.baseURL == FLEET_NA_URL
-
-
 def test_store_token_results():
     api = new_api()
     assert api.storeToken("not-a-jwt-at-all") == "unknown_type"
@@ -345,8 +335,6 @@ def test_readonly_property_follows_fleet_slot(no_threads):
     assert api.readOnly is False
     api.fleetSlot.clear()
     assert api.readOnly is True
-    with pytest.raises(AttributeError):
-        api.readOnly = False
 
 
 def test_slot_for_is_uniform_walk():

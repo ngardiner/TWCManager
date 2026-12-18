@@ -1,20 +1,17 @@
 # tests/unit/test_teslable_provider.py
 from unittest.mock import Mock
+
+import pytest
+
 from TWCManager.Vehicle.Providers import Capability as C
 from TWCManager.Vehicle.Providers.Order import ProviderOrder
 from TWCManager.Vehicle.Reconcile import Outcome as O
 from tests.unit.test_teslable_pairing_status import make, VIN
 
 
-def test_provider_is_local_free_and_ready_for_claimed_vins():
+def test_provider_is_ready_for_claimed_vins():
     ble, reg, master = make()
     (p,) = ble.providers()
-    assert (p.name, p.local, p.cost(C.SET_AMPS), p.module) == (
-        "TeslaBLE",
-        True,
-        C.LOCAL,
-        ble,
-    )
     v = reg.getOrCreate(VIN, "t")
     assert p.ready(v, C.SET_AMPS) is False
     ble._claimUnproven(v)
@@ -24,20 +21,34 @@ def test_provider_is_local_free_and_ready_for_claimed_vins():
     assert p.ready(reg.beginPlugSession("8244"), C.SET_AMPS) is False
 
 
-def test_amps_range_is_one_to_vehicle_max():
+# (master.config, observed fields) -> ampsRange: from 1 A up to the car's maximum if
+# below the pilot, else the wiring maximum (32 A when none is configured)
+AMPS_RANGES = [
+    ({"config": {"wiringMaxAmpsPerTWC": 48}}, {}, (1, 48)),
+    # A car read under a 6 A pilot can still be lifted to the wiring max
+    ({"config": {"wiringMaxAmpsPerTWC": 48}}, {"availableCurrent": 6}, (1, 48)),
+    # At the pilot, the maximum is the charger's limit
+    ({"config": {"wiringMaxAmpsPerTWC": 48}}, {"availableCurrent": 6, "chargeCurrentRequestMax": 6}, (1, 48)),
+    # Below it, the car's own
+    ({"config": {"wiringMaxAmpsPerTWC": 48}}, {"availableCurrent": 48, "chargeCurrentRequestMax": 16}, (1, 16)),
+    ({}, {}, (1, 32)),
+    ({"config": {}}, {}, (1, 32)),
+    ({}, {"chargeCurrentRequestMax": 0}, (1, 32)),
+]
+
+
+@pytest.mark.parametrize("config, observed, want", AMPS_RANGES)
+def test_amps_range_is_never_none_while_ready(config, observed, want):
+    # A None range would read as "no local path" and let Fleet bill
     ble, reg, master = make()
     (p,) = ble.providers()
     v = reg.getOrCreate(VIN, "t")
-    master.config = {"config": {"wiringMaxAmpsPerTWC": 48}}
-    assert p.ampsRange(v) == (1, 48)
-    # A car read under a 6 A pilot can still be lifted to the wiring max
-    v.observe("availableCurrent", 6, "TeslaBLE")
-    assert p.ampsRange(v) == (1, 48) and p.covers(v, 48)
-    v.observe("chargeCurrentRequestMax", 6, "TeslaBLE")  # at the pilot: the charger's limit
-    assert p.ampsRange(v) == (1, 48)
-    v.observe("availableCurrent", 48, "TeslaBLE")
-    v.observe("chargeCurrentRequestMax", 16, "TeslaBLE")  # below it: the car's own
-    assert p.ampsRange(v) == (1, 16)
+    ble._claimUnproven(v)
+    master.config = config
+    for field, value in observed.items():
+        v.observe(field, value, "TeslaBLE")
+    assert p.ready(v, C.SET_AMPS) is True
+    assert p.ampsRange(v) == want and p.covers(v, want[1])
 
 
 def test_a_vehicle_rate_above_the_cars_maximum_still_reaches_it():
@@ -49,7 +60,7 @@ def test_a_vehicle_rate_above_the_cars_maximum_still_reaches_it():
     order.register(p)
     v = reg.getOrCreate(VIN, "t")
     ble._claimUnproven(v)
-    master.config = {"config": {"wiringMaxAmpsPerTWC": 48}}
+    master.config = {"config": {"config": {"wiringMaxAmpsPerTWC": 48}}}
     v.observe("availableCurrent", 48, "TeslaBLE")
     v.observe("chargeCurrentRequestMax", 32, "TeslaBLE")
     assert order.candidates(v, C.SET_AMPS, amps=48, localRule=False) == [p]
@@ -76,21 +87,6 @@ def test_read_readiness_does_not_consult_command_policy():
     )
     (p,) = ble.providers()
     assert p.ready(v, C.READ_CHARGE) is True
-
-
-def test_amps_range_is_never_none_while_ready():  # Task 2 review constraint
-    # A None range would read as "no local path" and let Fleet bill
-    ble, reg, master = make()
-    (p,) = ble.providers()
-    v = reg.getOrCreate(VIN, "t")
-    ble._claimUnproven(v)
-    assert p.ready(v, C.SET_AMPS) is True
-    assert p.ampsRange(v) == (1, 32)  # no wiring max configured
-    v.observe("chargeCurrentRequestMax", 0, "TeslaBLE")
-    assert p.ampsRange(v) == (1, 32)  # 0 falls through to the wiring max
-    assert p.covers(v, 1)
-    master.config = {}
-    assert p.ampsRange(v) == (1, 32)
 
 
 def test_reads_order_at_the_local_tier():

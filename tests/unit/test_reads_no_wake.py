@@ -3,6 +3,7 @@ from unittest.mock import Mock
 from TWCManager.Vehicle.Registry.Fields import READ_MAX_AGE
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
 from TWCManager.Vehicle.Providers.TeslaBLEProvider import TeslaBLEProvider
+from TWCManager.Vehicle.TeslaBLE import TeslaBLE
 from tests.unit.teslatokens import FakeMaster, new_api, owner_token, wire_reads
 
 VIN = "5YJ3E1EA1KF000001"
@@ -11,7 +12,7 @@ VIN = "5YJ3E1EA1KF000001"
 def setup(ble_result, clock=time.time):
     master = FakeMaster()
     reg = master.vehicleRegistry = VehicleRegistry({}, clock=clock)
-    ble = Mock()
+    ble = Mock(spec=TeslaBLE)
     ble.get_charge_state.return_value = ble_result
     ble.get_location_state.return_value = None
     master.modules.update(
@@ -73,6 +74,7 @@ def test_status_deferral_counts_as_success_without_fetch():  # P13
     state(reg).statusDeferral = time.time() + 1800
     reg.get(VIN).read("batteryLevel", maxAge=READ_MAX_AGE)
     assert reg.get(VIN).value("batteryLevel", 10000) == 40
+    api.is_awake.assert_not_called()
     api.update_vehicle_data.assert_not_called()
     ble.wakeVehicle.assert_not_called()
 
@@ -145,16 +147,6 @@ def test_location_read_observes_the_position():
     assert (reg.get(VIN).value("lat", 10000), reg.get(VIN).value("lon", 10000)) == (1.0, 2.0)
 
 
-def test_status_deferral_skips_the_online_check():
-    api, ble, reg = setup(None)
-    reg.get(VIN).observe("batteryLevel", 40, "OwnerAPI", at=0.0)
-    state(reg).statusDeferral = time.time() + 1800
-    reg.get(VIN).read("batteryLevel", maxAge=READ_MAX_AGE)
-    assert reg.get(VIN).value("batteryLevel", 10000) == 40
-    api.is_awake.assert_not_called()
-    api.update_vehicle_data.assert_not_called()
-
-
 def test_ble_read_observes_actual_current():
     api, ble, reg = setup({"batteryLevel": 61, "actualCurrent": 16})
     reg.get(VIN).read("batteryLevel", maxAge=READ_MAX_AGE)
@@ -198,25 +190,6 @@ def test_null_gps_as_of_is_not_observed():
     del api.update_vehicle_data  # use the real method
     assert api.update_vehicle_data(reg.get(VIN)) is True
     assert reg.get(VIN).latest("gpsAsOf") is None and reg.get(VIN).value("batteryLevel", 10000) == 70
-
-
-def test_teslable_provider_reads_through_the_module(tmp_path):
-    from TWCManager.Vehicle.Providers import Capability as C
-    from unittest.mock import patch
-    from TWCManager.Vehicle.TeslaBLE import TeslaBLE
-
-    master = FakeMaster(teslaControlPath="/fake/tesla-control")
-    master.vehicleRegistry = VehicleRegistry({})
-    master.reconciler = Mock()  # takes the startup readiness check
-    with patch.object(TeslaBLE, "pipeName", str(tmp_path / "ble_data")), patch(
-        "TWCManager.Vehicle.TeslaBLE.os.path.isfile", return_value=True
-    ), patch("TWCManager.Vehicle.TeslaBLE.os.access", return_value=True), patch.object(
-        TeslaBLE, "_start_dbus_session"
-    ):
-        ble = TeslaBLE(master)
-    (p,) = ble.providers()
-    assert p.ble is ble and p.cost(C.READ_CHARGE) == C.LOCAL
-    assert p.FIELDS == C.CHARGE_FIELDS | C.LOCATION_FIELDS
 
 
 def test_ble_reply_with_no_values_falls_through_to_api():

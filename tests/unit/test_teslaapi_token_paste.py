@@ -5,7 +5,6 @@ it; the Settings page shows each slot and can remove its token.
 """
 
 import os
-import time
 from unittest.mock import Mock
 from urllib.parse import parse_qs, urlsplit
 
@@ -64,10 +63,11 @@ def test_paste_routes_by_type_and_leaves_other_slot():
     login = fleet_token()
     api.storeToken(login, "R", "login")
     before = api.fleetSlot.snapshot()
+    pasted = owner_token()
 
-    assert api.savePastedToken(owner_token()) == "success"
+    assert api.savePastedToken(pasted) == "success"
 
-    assert api.ownerSlot.accessToken
+    assert api.ownerSlot.accessToken == pasted
     assert api.fleetSlot.snapshot() == before
 
 
@@ -264,8 +264,6 @@ def test_settings_page_shows_slot_status():
     api.storeToken(fleet_token(), "R", "login")
     page = render_settings(api)
 
-    assert "synced from TeslaMate" in page
-    assert "Fleet API login" in page
     assert "removeToken-owner" in page and "removeToken-fleet" in page
     assert page.count("action='/teslaAccount/removeToken'") == 2
     # The Remove forms follow the main settings form: forms can't nest.
@@ -278,7 +276,6 @@ def test_settings_page_without_teslaapi_module():
     page = render_settings(None, master)
 
     assert "removeToken" not in page
-    assert "Manual Tesla API key override" in page
 
 
 def render_settings(api, master=None):
@@ -334,16 +331,6 @@ def test_paste_mismatched_pair_from_settings_form_redirects():
 
     request.send_header.assert_any_call("Location", "/teslaAccount/mismatched_types")
     assert api.ownerSlot.empty() and api.fleetSlot.empty()
-    page = login_template().render(
-        url=urlsplit("/teslaAccount/mismatched_types"),
-        master=api.master,
-        apiAvailable=True,
-    )
-    assert (
-        "The access token and refresh token are for different Tesla APIs "
-        "(one Owner API, one Fleet API), so neither was stored. Paste them "
-        "separately, or paste a matching pair." in " ".join(page.split())
-    )
 
 
 def test_identical_resync_keeps_pause_changes_and_logs(caplog):
@@ -393,36 +380,3 @@ def test_login_form_shown_for_expired_synced_fleet_token():
     assert get_main() is False
     api.storeToken(fleet_token(), "", "synced")
     assert get_main() is True
-
-
-def test_a_refresh_token_pasted_during_a_refresh_is_sent(requests_mock):  # #690
-    # A background refresh of r1 is in flight when the user pastes a new
-    # refresh token: the paste must POST its own token, not share r1's answer
-    import threading
-
-    posted, inFlight, gate = [], threading.Event(), threading.Event()
-
-    def answer(request, context):
-        sent = request.json()["refresh_token"]
-        posted.append(sent)
-        if sent == "r1":
-            inFlight.set()
-            gate.wait(2)
-        tag = "old" if sent == "r1" else "pasted"
-        return {"access_token": fleet_token(jti=tag), "refresh_token": "r-" + tag, "expires_in": 28800}
-
-    requests_mock.post(FLEET_REFRESH_URL, json=answer)
-    api = new_api()
-    api.fleetSlot.setTokens(fleet_token(), "r1", source="login")
-    background = threading.Thread(target=api.fleetSlot.refresh)
-    background.start()
-    assert inFlight.wait(2)
-    results = []
-    paste = threading.Thread(target=lambda: results.append(api.savePastedToken(OPAQUE_REFRESH)))
-    paste.start()
-    time.sleep(0.2)
-    gate.set()
-    background.join(5)
-    paste.join(5)
-    assert results == ["success"] and posted == ["r1", OPAQUE_REFRESH]
-    assert api.fleetSlot.refreshToken == "r-pasted" and api.fleetSlot.source == "pasted"

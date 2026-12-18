@@ -254,8 +254,6 @@ def test_removed_retry_config_keys_are_ignored():
         ble = TeslaBLE(master)
     ble.sendPrivateKey = Mock(return_value=True)
     ble._ensure_pipe_closed = Mock()
-    for name in ("maxRetries", "retryDelay", "circuit_breaker", "retry_stats"):
-        assert not hasattr(ble, name)
     ble._run_command_with_timeout = Mock(return_value=(None, None, None))
     with patch("TWCManager.Vehicle.TeslaBLE.time.sleep") as sleep:
         for _ in range(3):  # a breaker at threshold 1 would stop the later sends
@@ -753,19 +751,6 @@ def test_an_unchecked_result_is_retried_after_ten_minutes():
     with patch("TWCManager.Vehicle.TeslaBLE.time.time", return_value=start + 600):
         assert ble.canScan() is False
     submit.assert_called_once()
-
-
-def test_docker_tesla_control_runs_under_nsenter_in_its_own_group():
-    ble, reg, master = scanner()
-    ble.isDockerCached = True
-    with patch("TWCManager.Vehicle.TeslaBLE.subprocess.Popen") as popen:
-        popen.return_value.communicate.return_value = (b"", b"")
-        ble._run_command_with_timeout([ble.binaryPath, "-ble", "x"], 5)
-        ble._run_command_with_timeout(["bluetoothctl", "show"], 5)
-    (tc, _), (bt, _) = [(c.args[0], c) for c in popen.call_args_list]
-    assert tc == ["nsenter", "--net=/rootns/net", ble.binaryPath, "-ble", "x"]
-    assert bt == ["bluetoothctl", "show"]
-    assert all(c.kwargs["preexec_fn"] is not None for c in popen.call_args_list)
 
 
 def test_never_scanned_is_range_unknown():

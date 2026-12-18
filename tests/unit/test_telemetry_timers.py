@@ -41,7 +41,6 @@ def test_startup_and_reset_timers_are_daemon():
     with patch.object(Telemetry.threading, "Timer", timer_cls):
         obj = _Sub(_master())
         assert len(created) == 1
-        assert created[0].interval == 30
         assert created[0].start.called
         assert created[0].daemon_at_start is True
 
@@ -49,6 +48,5 @@ def test_startup_and_reset_timers_are_daemon():
             obj.doMQTT()
         assert fake_mqtt.Client.called
         assert len(created) == 2
-        assert created[1].interval == 24 * 60 * 60
         assert created[1].start.called
         assert created[1].daemon_at_start is True

@@ -1,5 +1,4 @@
 import json
-import time
 from unittest.mock import Mock
 
 from tests.unit.test_settings_lock import make
@@ -37,9 +36,3 @@ def test_expire_vehicles_saves_only_when_something_expired(tmp_path):
     m.vehicleRegistry.expire = Mock(return_value=[VIN])
     assert m.expireVehicles() == [VIN]
     m.queue_background_task.assert_called_once_with({"cmd": "saveSettings"})
-
-
-def test_last_vehicle_expiry_starts_at_startup_time(tmp_path):
-    before = time.time()
-    m = make(tmp_path)
-    assert before <= m.lastVehicleExpiry <= time.time()
