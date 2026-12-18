@@ -200,31 +200,35 @@ logging.getLogger().setLevel(logLevel)
 
 ########################################################################
 # Write the PID in order to let a supervisor restart it in case of crash
-PIDfile = config["config"]["settingsPath"] + "/TWCManager.pid"
-try:
-    # Create settings path if it doesn't exist
-    os.makedirs(config["config"]["settingsPath"], exist_ok=True)
-    PIDTWCManager = open(PIDfile, "w")
-    PIDTWCManager.write(str(os.getpid()))
-    PIDTWCManager.close()
-except (OSError, IOError, PermissionError) as e:
-    # Fallback to /tmp if settingsPath is not writable (e.g., in Docker)
+def writePIDFile(settingsPath, fallback="/tmp/TWCManager.pid"):
+    # settingsPath may not be writable (e.g. in Docker), so fall back to /tmp,
+    # and run without a PID file if that fails too
     logger = logging.getLogger("TWCManager")
-    if "PYTEST_CURRENT_TEST" not in os.environ:
-        logger.warning(
-            f"Unable to write PID file to {PIDfile}: {e}. Using /tmp instead."
-        )
-    PIDfile = "/tmp/TWCManager.pid"
+    quiet = "PYTEST_CURRENT_TEST" in os.environ
+    path = settingsPath + "/TWCManager.pid"
     try:
-        PIDTWCManager = open(PIDfile, "w")
-        PIDTWCManager.write(str(os.getpid()))
-        PIDTWCManager.close()
-    except (PermissionError, OSError, IOError) as e2:
-        if "PYTEST_CURRENT_TEST" not in os.environ:
-            logger.error(
-                f"Unable to write PID file to {PIDfile}: {e2}. Continuing without PID file."
+        os.makedirs(settingsPath, exist_ok=True)
+        with open(path, "w") as f:
+            f.write(str(os.getpid()))
+        return path
+    except OSError as e:
+        if not quiet:
+            logger.warning(
+                f"Unable to write PID file to {path}: {e}. Using /tmp instead."
             )
-        PIDfile = None
+    try:
+        with open(fallback, "w") as f:
+            f.write(str(os.getpid()))
+        return fallback
+    except OSError as e:
+        if not quiet:
+            logger.error(
+                f"Unable to write PID file to {fallback}: {e}. Continuing without PID file."
+            )
+        return None
+
+
+PIDfile = writePIDFile(config["config"]["settingsPath"])
 
 # All TWCs ship with a random two-byte TWCID. We default to using 0x7777 as our
 # fake TWC ID. There is a 1 in 64535 chance that this ID will match each real

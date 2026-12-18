@@ -150,15 +150,16 @@ def _launcher_source():
         return f.read()
 
 
-def _launcher_function(name):
-    # TWCManager.py runs at import: one function is compiled from its source
+def _launcher_function(name, **globals):
+    # TWCManager.py runs at import: one function is compiled from its source,
+    # with the module globals it uses passed in
     path = os.path.join(_LIB_DIR, "TWCManager", "TWCManager.py")
     fn = next(
         n
         for n in ast.parse(_launcher_source()).body
         if isinstance(n, ast.FunctionDef) and n.name == name
     )
-    ns = {}
+    ns = dict(globals)
     exec(compile(ast.Module(body=[fn], type_ignores=[]), path, "exec"), ns)
     return ns[name]
 
@@ -168,6 +169,41 @@ def _loop_source():
     source = _launcher_source()
     start = source.index("\nwhile True:")
     return source[start : source.index("shutdownRequested", start)]
+
+
+class TestPIDFile:
+    """The PID file falls back to /tmp when settingsPath isn't writable (#623)."""
+
+    @pytest.mark.parametrize(
+        "settings_writable, fallback_writable, written",
+        [
+            (True, True, "settings"),
+            (False, True, "fallback"),
+            (False, False, None),
+        ],
+    )
+    def test_pid_file_location(
+        self, tmp_path, settings_writable, fallback_writable, written
+    ):
+        settings = tmp_path / "settings"
+        if not settings_writable:
+            settings.write_text("")  # a file where the directory should be
+        fallback = (
+            tmp_path / ("tmp" if fallback_writable else "missing") / "TWCManager.pid"
+        )
+        (tmp_path / "tmp").mkdir()
+        writePIDFile = _launcher_function("writePIDFile", os=os, logging=logging)
+
+        path = writePIDFile(str(settings), fallback=str(fallback))
+
+        expected = {
+            "settings": settings / "TWCManager.pid",
+            "fallback": fallback,
+            None: None,
+        }[written]
+        assert path == (expected and str(expected))
+        if expected:
+            assert expected.read_text() == str(os.getpid())
 
 
 class TestTokenRefreshTask:
