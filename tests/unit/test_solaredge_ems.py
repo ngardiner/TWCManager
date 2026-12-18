@@ -131,26 +131,36 @@ class TestSolarEdgeGetters:
             
             master.releaseModule.assert_called_once()
     
-    def test_get_generation_returns_float(self):
-        """Test that getGeneration returns float."""
+    @pytest.mark.parametrize(
+        "unit, pv, load, generated, consumed",
+        [
+            ("W", 3100, 870, 3100.0, 870.0),
+            ("kW", 3.1, 0.87, 3100.0, 870.0),
+        ],
+    )
+    def test_cloud_power_flow_in_watts(
+        self, requests_mock, unit, pv, load, generated, consumed
+    ):
         master = Mock()
         master.config = {
             "config": {},
-            "sources": {
-                "SolarEdge": {
-                    "enabled": True,
-                    "apiKey": "test_key",
-                    "siteID": "test_site"
-                }
-            }
+            "sources": {"SolarEdge": {"enabled": True, "apiKey": "k", "siteID": "1"}},
         }
-        
-        with patch('TWCManager.EMS.SolarEdge.logger'):
-            from TWCManager.EMS.SolarEdge import SolarEdge
-            solaredge = SolarEdge(master)
-            solaredge.generatedW = 5000
-            
-            result = solaredge.getGeneration()
-            
-            assert isinstance(result, (int, float))
-            assert result == 5000
+        requests_mock.get(
+            "https://monitoringapi.solaredge.com/site/1/currentPowerFlow?api_key=k",
+            json={
+                "siteCurrentPowerFlow": {
+                    "unit": unit,
+                    "PV": {"currentPower": pv},
+                    "LOAD": {"currentPower": load},
+                }
+            },
+        )
+
+        from TWCManager.EMS.SolarEdge import SolarEdge
+
+        solaredge = SolarEdge(master)
+
+        assert solaredge.getGeneration() == generated
+        assert solaredge.getConsumption() == consumed
+        assert requests_mock.call_count == 1  # the second read is cached

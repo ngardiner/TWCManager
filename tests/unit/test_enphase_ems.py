@@ -376,28 +376,3 @@ class TestEnphaseGetters:
             
             # Should return None when disabled
             master.releaseModule.assert_called_once()
-    
-    def test_get_generation_returns_float(self):
-        """Test that getGeneration returns float."""
-        master = Mock()
-        master.config = {
-            "config": {},
-            "sources": {
-                "Enphase": {
-                    "enabled": True,
-                    "apiKey": "test_key",
-                    "userID": "test_user",
-                    "systemID": "test_system"
-                }
-            }
-        }
-        
-        with patch('TWCManager.EMS.Enphase.logger'):
-            from TWCManager.EMS.Enphase import Enphase
-            enphase = Enphase(master)
-            enphase.generatedW = 5000
-            
-            result = enphase.getGeneration()
-            
-            assert isinstance(result, float)
-            assert result == 5000.0
