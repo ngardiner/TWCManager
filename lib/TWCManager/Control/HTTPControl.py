@@ -31,6 +31,34 @@ from TWCManager.Vehicle.Presence import HOME, presence
 logger = LoggerFactory.get_logger("HTTP", "Control")
 
 
+# Config keys that hold credentials, compared case-insensitively. Usernames
+# and account IDs stay: alone they unlock nothing and help diagnose setups.
+SECRET_CONFIG_KEYS = {
+    "apikey",
+    "db_pass",
+    "dsn",
+    "encryption_key",
+    "longlivedtoken",
+    "mqtt_pass",
+    "password",
+    "teslaapiclientsecret",
+    "token",
+}
+
+
+def withoutSecrets(value):
+    # A copy of a config tree with every credential key dropped, at any depth.
+    if isinstance(value, dict):
+        return {
+            key: withoutSecrets(item)
+            for key, item in value.items()
+            if str(key).lower() not in SECRET_CONFIG_KEYS
+        }
+    if isinstance(value, list):
+        return [withoutSecrets(item) for item in value]
+    return value
+
+
 def vehicleLocalMgmt(master, op, vin):
     """BLE actions from the vehicle page; returns the redirect location.
 
@@ -482,10 +510,7 @@ def CreateHTTPHandlerClass(master):
                 self.send_header("Content-type", "application/json")
                 self.end_headers()
 
-                json_data = json.dumps(master.config)
-                # Scrub output of passwords and API keys
-                json_datas = re.sub(r'"password": ".*?",', "", json_data)
-                json_data = re.sub(r'"apiKey": ".*?",', "", json_datas)
+                json_data = json.dumps(withoutSecrets(master.config))
                 self.wfile.write(json_data.encode("utf-8"))
 
             elif self.url.path == "/api/getConsumptionOffsets":
