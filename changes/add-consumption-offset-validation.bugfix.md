@@ -1,0 +1,1 @@
+Reject `/api/addConsumptionOffset` requests with a missing or non-string `offsetName` or a non-numeric `offsetValue` with HTTP 400, instead of saving an offset named "None" or dropping the connection.
