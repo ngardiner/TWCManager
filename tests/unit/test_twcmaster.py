@@ -95,7 +95,38 @@ class TestTWCMasterAmperage:
         master.setMaxAmpsToDivideAmongSlaves(32)
         
         assert master.maxAmpsToDivideAmongSlaves == 32
-    
+
+    @pytest.mark.parametrize(
+        "amps, expected",
+        [
+            # A policy's charge_amps can resolve to a string from settings
+            # or config JSON.
+            ("16", 16),
+            ("12.5", 12.5),
+            ("fast", ValueError),
+        ],
+    )
+    def test_set_max_amps_string_leaves_lock_free(self, master, amps, expected):
+        """A string amps value must not leave the class-level lock held,
+        which would deadlock every later background task."""
+        lock = master.backgroundTasksLock
+        try:
+            if expected is ValueError:
+                with pytest.raises(ValueError):
+                    master.setMaxAmpsToDivideAmongSlaves(amps)
+            else:
+                master.setMaxAmpsToDivideAmongSlaves(amps)
+                assert master.maxAmpsToDivideAmongSlaves == expected
+        finally:
+            acquired = lock.acquire(timeout=1)
+            # Release whether we took it or it leaked, so a regression fails
+            # here instead of hanging the rest of the suite.
+            lock.release()
+        assert acquired, "backgroundTasksLock left held"
+
+        master.setMaxAmpsToDivideAmongSlaves(20)
+        assert master.maxAmpsToDivideAmongSlaves == 20
+
     def test_set_limit_amps_to_divide(self, master):
         """Test setting limit amps to divide among slaves."""
         master.setLimitAmpsToDivideAmongSlaves(16)
