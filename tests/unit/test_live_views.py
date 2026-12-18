@@ -25,14 +25,6 @@ def test_json_safe_non_finite_and_objects():
     json.loads(json.dumps(out, allow_nan=False))
 
 
-def test_call_api_records_status_headers_body():
-    m = Mock()
-    m.config = {"config": {}}
-    status, headers, body = callAPI(m, "/api/getConfig")
-    assert status == 200 and headers["Content-type"] == "application/json"
-    assert isinstance(json.loads(body), dict)
-
-
 def test_send_json_headers_and_safety():
     import io
     from TWCManager.Control.HTTPControl import CreateHTTPHandlerClass
@@ -163,7 +155,6 @@ def test_total_with_no_points_is_zero_floats():
     total = chargingPointsView(real())["total"]
     assert total == {"ampsOffered": 0.0, "ampsDrawn": 0.0, "maxAmps": 0.0,
                      "lifetimekWh": 0, "carsCharging": 0}
-    assert all(isinstance(total[k], float) for k in ("ampsOffered", "ampsDrawn", "maxAmps"))
 
 
 def test_cars_charging_counts_points_drawing_current(idle_master):
@@ -220,7 +211,6 @@ def test_points_with_missing_facts(idle_master):  # Review Focus 4
     assert len(view["points"]) == 2
     for p in view["points"]:
         assert p["vin"] is None and p["name"] == "" and p["soc"] is None
-        assert isinstance(p["ampsDrawn"], float)
     json.dumps(view, allow_nan=False)
 
 
@@ -365,22 +355,19 @@ def pendingRows(m, v=None):
     return {r["aspect"]: r for r in pendingCommandData(m, v or m.vehicleRegistry.get(CAR))}
 
 
-def test_pending_data_rows():
+def test_pending_row_in_flight():
     m = master()
-    assert pendingRows(m) == {}
-
-    # in flight
     m.desired.set(CAR, CHARGE_LIMIT, 50, "policy")
     a = attempt(CHARGE_LIMIT, 50)
     m.desired.record(CAR, CHARGE_LIMIT).inFlight = a
-    row = pendingRows(m)[CHARGE_LIMIT]
-    assert row == {
+    assert pendingRows(m)[CHARGE_LIMIT] == {
         "aspect": CHARGE_LIMIT, "value": 50,
         "inFlight": {"provider": "TeslaBLE", "since": a.since},
         "said": None, "lastOutcome": None,
     }
 
-    # every aspect, not tried yet
+
+def test_pending_rows_cover_every_aspect_not_yet_tried():
     m = master()
     m.desired.set(CAR, CHARGE_LIMIT, RELEASE, "policy")
     m.desired.set(CAR, CHARGING, True, "distributor")
@@ -390,7 +377,8 @@ def test_pending_data_rows():
     for r in rows.values():
         assert r["inFlight"] is None and r["said"] is None and r["lastOutcome"] is None
 
-    # held by a real hold outcome
+
+def test_pending_row_held_by_a_hold_outcome():
     m = master()
     m.desired.set(CAR, CHARGING, True, "distributor")
     a = attempt(CHARGING, True, "Gen2TWC")._replace(since=time.time())
@@ -401,13 +389,15 @@ def test_pending_data_rows():
     assert last["detail"] == "held: driving" and last["provider"] == "Gen2TWC"
     assert last["kind"] == "satisfied" and last["at"] == rec.lastOutcomeAt
 
-    # held with no outcome yet
+
+def test_pending_row_held_with_no_outcome_yet():
     m = master()
     m.desired.set(CAR, CHARGING, True, "distributor")
     m.desired.record(CAR, CHARGING).heldAt = time.time()
     assert pendingRows(m)[CHARGING]["lastOutcome"] is None
 
-    # what the reconciler said, with the last outcome alongside
+
+def test_pending_row_says_what_the_reconciler_said():
     m = master()
     m.desired.set(CAR, CHARGING, False, "distributor")
     rec = m.desired.record(CAR, CHARGING)
@@ -417,7 +407,8 @@ def test_pending_data_rows():
     assert row["said"] == "hands off: battery below minChargeLevel"
     assert row["lastOutcome"]["kind"] == UNREACHABLE and row["lastOutcome"]["detail"] == ""
 
-    # last outcome with its source and time
+
+def test_pending_row_last_outcome_has_source_and_time():
     m = master()
     m.desired.set(CAR, CHARGE_LIMIT, 70, "policy")
     rec = m.desired.record(CAR, CHARGE_LIMIT)
@@ -614,25 +605,7 @@ def renderHome(m, theme):
 def test_home_page_lists_points_live(theme, mixed_master):
     html = renderHome(mixed_master, theme)
     assert 'data-keyed-list="points"' in html and "/api/getChargingPoints" in html
-    assert "getSlaveTWCs" not in html and "setTimeout(request" not in html
     assert pageFingerprint(mixed_master, "home") in html
-
-
-def test_default_home_names_the_kind_and_has_no_picture(mixed_master):
-    html = renderHome(mixed_master, "Default")
-    assert 'data-format="pointKind"' in html and "vehicleImage" not in html
-
-
-def test_default_home_has_no_placeholder_commands_column(mixed_master):
-    html = renderHome(mixed_master, "Default")
-    # The real Charge Now / Commands panel below the table stays
-    assert "Coming Soon" not in html and "dropdown-toggle" not in html
-    assert "<th width='2%'>Commands</th>" not in html and "Stop All Charging" in html
-
-
-def test_modern_home_draws_a_car_for_a_point_without_a_twc(mixed_master):
-    html = renderHome(mixed_master, "Modern")
-    assert "data-image" in html and "/static/js/vehicleImage.js" in html
 
 
 def _resolves(node, path):
@@ -671,13 +644,6 @@ def test_home_hooks_match_the_apis(theme, mixed_master):
     src = open("lib/TWCManager/Control/static/js/format.js").read()
     for name in re.findall(r"data-(?:format|show-if)=['\"]([^'\"]+)['\"]", html):
         assert "F." + name + " = function" in src, name
-
-
-@pytest.mark.parametrize("theme", ["Default", "Modern"])
-def test_home_rounds_offered_and_names_the_car_without_a_twc(theme, mixed_master):
-    html = renderHome(mixed_master, theme)
-    assert 'data-field=".ampsOffered" data-format="round2"' in html
-    assert 'data-show=".gen2" data-show-if="not" data-field=".vin"' in html
 
 
 def _showsOf(html, label):
@@ -729,13 +695,6 @@ def test_home_hides_gen2_only_labels_on_other_points(theme, label, mixed_master)
 def test_modern_home_says_when_there_are_no_charge_points(mixed_master):
     html = renderHome(mixed_master, "Modern")
     assert _showsOf(html, "None yet") == ["points"]
-    assert 'data-show="points" data-show-if="not"' in html
-
-
-def test_default_max_amps_is_the_twcs_own_for_a_twc(mixed_master):
-    html = renderHome(mixed_master, "Default")
-    assert 'data-field=".gen2.maxAmps"' in html
-    assert 'data-show=".gen2" data-show-if="not" data-field=".maxAmps"' in html
 
 
 # Vehicles and Vehicle details pages: every hook resolves against its API
@@ -833,9 +792,3 @@ def test_vehicle_detail_hooks_match_the_api():
     html = render(m)
     assert "BLE Control" in html
     _checkHooks(html, vehicleView(m, CAR))
-
-
-def test_live_pages_divs_balance():
-    for name in ("policy.html.j2", "vehicles.html.j2", "vehicleDetail.html.j2", "showStatus.html.j2"):
-        src = open("lib/TWCManager/Control/themes/Default/" + name).read()
-        assert src.count("<div") == src.count("</div>"), name

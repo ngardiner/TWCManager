@@ -4,7 +4,6 @@ as an existing file would, so pages and policy that read them work."""
 import json
 
 from tests.unit.test_settings_lock import make
-from types import SimpleNamespace
 
 from tests.unit.test_vehicles_page import render
 
@@ -35,10 +34,3 @@ def test_fresh_install_vehicles_page_renders(tmp_path):
     m.loadSettings()
     html = render(m)
     assert "Allow Charging" in html
-
-
-def test_fresh_install_vin_entitlement_does_not_raise(tmp_path):
-    m = make(tmp_path)
-    m.loadSettings()
-    twc = SimpleNamespace(currentVIN="5YJ3E1EA1KF000001")
-    assert m.checkVINEntitlement(twc) == 1

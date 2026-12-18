@@ -4,13 +4,15 @@ vehicle_config and TeslaMate's topics, kept across restarts, and handed to the
 Vehicles pages, which draw the car with the Tesla compositor.
 """
 
+from unittest.mock import Mock
+
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
-from TWCManager.Vehicle.TeslaMateVehicle import TeslaMateVehicle
 from TWCManager.Vehicle.Watch import Watch
 
 from tests.unit.reconcile_helpers import attachFleet, liveFeed, runPending
 from tests.unit.test_command_path_parity import FleetCar, paid
 from tests.unit.test_limit_reconciler import setup
+from tests.unit.test_telemetry_registry import teslamate  # noqa: F401
 
 from tests.unit.teslatokens import (
     OWNER_API_URL,
@@ -58,16 +60,21 @@ def test_vehicle_data_reads_appearance(no_threads, requests_mock):
     }
 
 
-def test_teslamate_topics_map_to_appearance():
-    events = TeslaMateVehicle.events
-    assert events["model"][0] == "carType"
-    assert events["model"][1]("Y") == "modely"
-    assert events["model"][1]("Cybertruck") == "cybertruck"
-    assert events["exterior_color"][0] == "exteriorColor"
-    assert events["wheel_type"][0] == "wheelType"
-    assert events["trim_badging"][0] == "trimBadging"
-    # An empty payload is no reading
-    assert events["trim_badging"][1]("") is None
+def test_teslamate_topics_map_to_appearance(teslamate):
+    tm, api, reg = teslamate
+    for topic, payload in (
+        ("model", "Y"),
+        ("exterior_color", "DeepBlue"),
+        ("wheel_type", "Pinwheel18"),
+        ("trim_badging", ""),  # an empty payload is no reading
+    ):
+        message = Mock(topic=f"teslamate/cars/7/{topic}", payload=payload.encode())
+        tm.mqttMessage(None, None, message)
+    assert reg.get(VIN).appearance() == {
+        "car_type": "modely",
+        "exterior_color": "DeepBlue",
+        "wheel_type": "Pinwheel18",
+    }
 
 
 def test_appearance_omits_unknown_keys():

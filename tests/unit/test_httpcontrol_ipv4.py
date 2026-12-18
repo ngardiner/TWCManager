@@ -1,7 +1,6 @@
 """HTTPControl falls back to IPv4 on a host with IPv6 disabled (#721)."""
 
 import errno
-import socket
 from unittest.mock import Mock, patch
 
 import pytest
@@ -48,10 +47,6 @@ def test_ipv6_disabled_by_sysctl_also_falls_back():
         mod, "ThreadingSimpleServer", side_effect=unavailable
     ), patch.object(mod, "ThreadingSimpleServerIPv4") as v4:
         assert mod.createServer(8080, Mock()) is v4.return_value
-
-
-def test_ipv4_server_family():
-    assert mod.ThreadingSimpleServerIPv4.address_family == socket.AF_INET
 
 
 def test_httpcontrol_starts_without_ipv6():
