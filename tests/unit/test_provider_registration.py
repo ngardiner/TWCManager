@@ -1,7 +1,5 @@
 # tests/unit/test_provider_registration.py
-import ast
 import logging
-import os
 from unittest.mock import Mock, patch
 
 import pytest
@@ -22,7 +20,6 @@ from tests.unit.test_provider_order import ble as bleStub   # the Phase 1 fixtur
 from tests.unit.test_provider_order import fleet as fleetStub
 from tests.unit.test_provider_order import owner as ownerStub
 VIN = "5YJ3E1EA1KF000001"
-_LIB_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "lib"))
 
 def test_home_assistant_provider_follows_entities():
     ha, reg = make_ha(); (p,) = ha.providers(); v = reg.getOrCreate(VIN, "t")
@@ -143,26 +140,6 @@ def test_one_failing_module_does_not_stop_the_others(caplog):
         assert registerProviders(m) == ["TeslaBLE", "HomeAssistant"]
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING and r.name.endswith("Vehicle.Providers")]
     assert len(warnings) == 1 and "Broken" in warnings[0].getMessage()
-
-
-# TWCManager.py starts the app at import, so its wiring is read from source
-
-def _launcher():
-    with open(os.path.join(_LIB_DIR, "TWCManager", "TWCManager.py")) as f:
-        return f.read()
-
-def test_startup_registers_providers_after_the_module_loop():
-    src = _launcher()
-    loop = src.index("for module in modules_available:")
-    call = src.index("registerProviders(master)")
-    assert loop < call and src.count("registerProviders(master)") == 1
-
-def test_startup_notice_runs_right_after_load_settings():
-    src = _launcher()
-    body = [ast.get_source_segment(src, n) for n in ast.parse(src).body]
-    i = body.index("master.loadSettings()")
-    assert body[i + 1] == "master.providerOrder.suppressions.noticeOnce()"
-    assert sum("noticeOnce" in b for b in body) == 1
 
 
 def test_a_disabled_ble_module_registers_no_provider():

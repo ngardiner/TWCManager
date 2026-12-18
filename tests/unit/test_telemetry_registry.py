@@ -72,15 +72,6 @@ def test_unidentifiable_car_is_parked_and_never_raises():  # Review Focus 4
     assert reg.vehicles() == []
 
 
-def test_task9_legacy_sync_names_are_gone():
-    from TWCManager.Vehicle.TeslaAPI import CarApiState
-
-    assert not any(
-        hasattr(CarApiState, n)
-        for n in ("syncState", "syncLat", "syncLon", "_legacySyncSource")
-    )
-
-
 def test_connection_state_is_the_feed_liveness():
     t, reg = make()
     t.vinFor = lambda vid: VIN

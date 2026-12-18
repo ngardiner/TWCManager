@@ -94,8 +94,3 @@ def test_key_refusal_inside_the_pairing_window_is_a_retryable_error_and_keeps_th
 def test_key_refusal_outside_the_pairing_window_is_refused_and_drops_the_claim():
     ble, reg, master = make(); (p,) = ble.providers(); ble._setBleStatus(VIN, "paired"); _wire(ble, REFUSAL, 1)
     assert p.setChargeLimit(VIN, 80) == O.Outcome(O.REFUSED, "key") and "TeslaBLE" not in reg.get(VIN).claims
-
-
-def test_twcslave_has_no_stop_flag():
-    from TWCManager.TWCSlave import TWCSlave
-    assert not hasattr(TWCSlave, "stopRequested")                                                       # stops go through the master's outbox

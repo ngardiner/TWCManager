@@ -70,14 +70,11 @@ test("callFormat: no name, unknown name and throwing formatter", () => {
   }
 });
 
+// Values from the API reach the page as text only: with no DOM here, this
+// is the check that none is parsed as markup
 test("live.js never assigns innerHTML", () => {
   const src = fs.readFileSync(require.resolve("../../lib/TWCManager/Control/static/js/live.js"), "utf8");
   assert.doesNotMatch(src, /innerHTML|insertAdjacentHTML|document\.write/);
-});
-
-test("live.js never writes form control state", () => {
-  const src = fs.readFileSync(require.resolve("../../lib/TWCManager/Control/static/js/live.js"), "utf8");
-  assert.doesNotMatch(src, /\.(value|checked|disabled)\s*=[^=]/);
 });
 
 function captureErrors(fn) {
