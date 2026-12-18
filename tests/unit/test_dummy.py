@@ -436,3 +436,36 @@ class TestDummyMessageHandling:
         
         # Should have called createMessage once (only for AB)
         assert proto.createMessage.call_count == 1
+
+
+
+def test_scenario_heartbeat_reply_is_v2_length():
+    """A real v2 slave heartbeat is 16 bytes between the C0s; the receive loop
+    drops any frame that is not 14, 16 or 20 bytes long."""
+    from TWCManager.Interface.Dummy import Dummy
+    from TWCManager.Protocol.TWCProtocol import TWCProtocol
+
+    master = Mock()
+    master.config = {"interface": {"Dummy": {"enabled": True}}}
+    master.protocolVersion = 2
+    master.hex_str = lambda x: x.hex()
+    master.getModuleByName = Mock(return_value=TWCProtocol(master))
+    dummy = Dummy(master)
+    dummy.scenario = {
+        "slaves": [{"id": "AB", "maxAmps": 32, "behavior": "normal", "dropRate": 0}]
+    }
+    dummy._initialize_slaves()
+    dummy.use_scenarios = True
+
+    # Master 1234 to slave "AB", as TWCMaster hands it to the interface: no
+    # checksum, no framing.
+    dummy.send(
+        bytearray(b"\xfb\xe0\x12\x34\x41\x42\x00\x00\x00\x00\x00\x00\x00\x00\x00")
+    )
+
+    # fd e0, sender AB, receiver 1234, state 00, max 32.00 A (0x0c80), actual 0,
+    # four zero bytes, then checksum 0x35 (sum of bytes after fd).
+    assert dummy.read(64) == (
+        b"\xc0\xfd\xe0\x41\x42\x12\x34\x00\x0c\x80\x00\x00\x00\x00\x00\x00"
+        b"\x35\xc0\xfe"
+    )
