@@ -1,423 +1,145 @@
 """
-Unit tests for TWCManager MQTT Control module.
-
-Tests MQTT broker integration and message handling.
+Remote MQTT commands that change charging: each accepted command must land
+in master settings, re-run policy and queue a settings save; anything out of
+range or malformed must leave everything untouched.
 """
 
+import queue
+from unittest.mock import Mock, patch
+
 import pytest
-from unittest.mock import Mock, MagicMock, patch
+
+from TWCManager.Control.MQTTControl import MQTTControl
+from TWCManager.TWCMaster import TWCMaster
+
+NOW = 1000.0
+
+# Settings before each command; every value differs from what any accepted
+# row writes, so a dropped write shows up.
+INITIAL = {
+    "chargeNowAmps": 5,
+    "chargeNowTimeEnd": 500,
+    "nonScheduledAmpsMax": 10,
+    "nonScheduledAction": 2,
+}
 
 
-class TestMQTTControlInitialization:
-    """Test MQTT Control module initialization."""
-    
-    @pytest.fixture
-    def mock_master(self):
-        """Create a mock master object."""
-        master = Mock()
-        master.config = {
-            "config": {},
-            "control": {
-                "MQTT": {
-                    "enabled": True,
-                    "brokerIP": "192.168.1.100",
-                    "brokerPort": 1883,
-                    "topicPrefix": "twc",
-                    "brokerTLS": False
-                }
-            }
-        }
-        master.releaseModule = Mock()
-        return master
-    
-    def test_mqttcontrol_initialization(self, mock_master):
-        """Test MQTT Control module initializes correctly."""
-        from TWCManager.Control.MQTTControl import MQTTControl
-        
-        with patch('TWCManager.Control.MQTTControl.MQTTControl.mqtt'):
-            mqttcontrol = MQTTControl(mock_master)
-            
-            assert mqttcontrol.master == mock_master
-            assert mqttcontrol.status is True
-            assert mqttcontrol.brokerIP == "192.168.1.100"
-    
-    def test_mqttcontrol_disabled(self):
-        """Test MQTT Control module can be disabled."""
-        from TWCManager.Control.MQTTControl import MQTTControl
-        
-        master = Mock()
-        master.config = {
-            "config": {},
-            "control": {
-                "MQTT": {
-                    "enabled": False,
-                    "brokerIP": "192.168.1.100"
-                }
-            }
-        }
-        master.releaseModule = Mock()
-        
-        mqttcontrol = MQTTControl(master)
-        
-        master.releaseModule.assert_called_once()
-    
-    def test_mqttcontrol_missing_broker_ip(self):
-        """Test MQTT Control module unloads without broker IP."""
-        from TWCManager.Control.MQTTControl import MQTTControl
-        
-        master = Mock()
-        master.config = {
-            "config": {},
-            "control": {
-                "MQTT": {
-                    "enabled": True,
-                    "brokerIP": None
-                }
-            }
-        }
-        master.releaseModule = Mock()
-        
-        mqttcontrol = MQTTControl(master)
-        
-        master.releaseModule.assert_called_once()
-    
-    def test_mqttcontrol_missing_config(self):
-        """Test MQTT Control handles missing config gracefully."""
-        from TWCManager.Control.MQTTControl import MQTTControl
-        
-        master = Mock()
-        master.config = {
-            "config": {}
-        }
-        master.releaseModule = Mock()
-        
-        mqttcontrol = MQTTControl(master)
-        
-        master.releaseModule.assert_called_once()
+class RecordingPolicy:
+    def __init__(self):
+        self.applied = 0
+
+    def applyPolicyImmediately(self):
+        self.applied += 1
 
 
-class TestMQTTControlConfiguration:
-    """Test MQTT Control configuration handling."""
-    
-    @pytest.fixture
-    def mock_master(self):
-        """Create a mock master object."""
-        master = Mock()
-        master.config = {
-            "config": {},
-            "control": {
-                "MQTT": {
-                    "enabled": True,
-                    "brokerIP": "192.168.1.100",
-                    "brokerPort": 8883,
-                    "topicPrefix": "home/twc",
-                    "brokerTLS": True,
-                    "username": "user",
-                    "password": "pass"
-                }
-            }
-        }
-        master.releaseModule = Mock()
-        return master
-    
-    def test_mqttcontrol_custom_port(self, mock_master):
-        """Test MQTT Control accepts custom port."""
-        from TWCManager.Control.MQTTControl import MQTTControl
-        
-        with patch('TWCManager.Control.MQTTControl.MQTTControl.mqtt'):
-            mqttcontrol = MQTTControl(mock_master)
-            
-            assert mqttcontrol.brokerPort == 8883
-    
-    def test_mqttcontrol_default_port_plain(self):
-        """Test MQTT Control defaults to port 1883 for plain MQTT."""
-        from TWCManager.Control.MQTTControl import MQTTControl
-        
-        master = Mock()
-        master.config = {
-            "config": {},
-            "control": {
-                "MQTT": {
-                    "enabled": True,
-                    "brokerIP": "192.168.1.100",
-                    "brokerTLS": False
-                }
-            }
-        }
-        master.releaseModule = Mock()
-        
-        with patch('TWCManager.Control.MQTTControl.MQTTControl.mqtt'):
-            mqttcontrol = MQTTControl(master)
-            
-            assert mqttcontrol.brokerPort == 1883
-    
-    def test_mqttcontrol_default_port_tls(self):
-        """Test MQTT Control defaults to port 8883 for TLS."""
-        from TWCManager.Control.MQTTControl import MQTTControl
-        
-        master = Mock()
-        master.config = {
-            "config": {},
-            "control": {
-                "MQTT": {
-                    "enabled": True,
-                    "brokerIP": "192.168.1.100",
-                    "brokerTLS": True
-                }
-            }
-        }
-        master.releaseModule = Mock()
-        
-        with patch('TWCManager.Control.MQTTControl.MQTTControl.mqtt'):
-            mqttcontrol = MQTTControl(master)
-            
-            assert mqttcontrol.brokerPort == 8883
-    
-    def test_mqttcontrol_topic_prefix(self, mock_master):
-        """Test MQTT Control topic prefix configuration."""
-        from TWCManager.Control.MQTTControl import MQTTControl
-        
-        with patch('TWCManager.Control.MQTTControl.MQTTControl.mqtt'):
-            mqttcontrol = MQTTControl(mock_master)
-            
-            assert mqttcontrol.topicPrefix == "home/twc"
-    
-    def test_mqttcontrol_credentials(self, mock_master):
-        """Test MQTT Control credentials configuration."""
-        from TWCManager.Control.MQTTControl import MQTTControl
-        
-        with patch('TWCManager.Control.MQTTControl.MQTTControl.mqtt'):
-            mqttcontrol = MQTTControl(mock_master)
-            
-            assert mqttcontrol.username == "user"
-            assert mqttcontrol.password == "pass"
+def makeMaster(tmp_path, mqtt):
+    cfg = {
+        "config": {
+            "settingsPath": str(tmp_path),
+            "maxAmpsPerTWC": 32,
+            "wiringMaxAmpsAllTWCs": 80,
+        },
+        "control": {"MQTT": mqtt},
+    }
+    master = TWCMaster("AB", cfg)
+    # The task queue is class-level; give this master its own so saves
+    # queued by other tests can't satisfy or block ours.
+    master.backgroundTasksCmds = {}
+    master.backgroundTasksQueue = queue.Queue()
+    return master
 
 
-class TestMQTTControlStatus:
-    """Test MQTT Control status tracking."""
-    
-    @pytest.fixture
-    def mock_master(self):
-        """Create a mock master object."""
-        master = Mock()
-        master.config = {
-            "config": {},
-            "control": {
-                "MQTT": {
-                    "enabled": True,
-                    "brokerIP": "192.168.1.100"
-                }
-            }
-        }
-        master.releaseModule = Mock()
-        return master
-    
-    def test_mqttcontrol_status_enabled(self, mock_master):
-        """Test MQTT Control status reflects enabled state."""
-        from TWCManager.Control.MQTTControl import MQTTControl
-        
-        with patch('TWCManager.Control.MQTTControl.MQTTControl.mqtt'):
-            mqttcontrol = MQTTControl(mock_master)
-            
-            assert mqttcontrol.status is True
-    
-    def test_mqttcontrol_status_disabled(self):
-        """Test MQTT Control status reflects disabled state."""
-        from TWCManager.Control.MQTTControl import MQTTControl
-        
-        master = Mock()
-        master.config = {
-            "config": {},
-            "control": {
-                "MQTT": {
-                    "enabled": False,
-                    "brokerIP": "192.168.1.100"
-                }
-            }
-        }
-        master.releaseModule = Mock()
-        
-        mqttcontrol = MQTTControl(master)
-        
-        assert mqttcontrol.status is False
-    
-    def test_mqttcontrol_connection_state_default(self, mock_master):
-        """Test MQTT Control connection state defaults to 0."""
-        from TWCManager.Control.MQTTControl import MQTTControl
-        
-        with patch('TWCManager.Control.MQTTControl.MQTTControl.mqtt'):
-            mqttcontrol = MQTTControl(mock_master)
-            
-            assert mqttcontrol.connectionState == 1  # Set to 1 on init
+@pytest.fixture
+def wired(tmp_path):
+    """A real master and the on_message handler MQTTControl gave the client."""
+    master = makeMaster(
+        tmp_path, {"enabled": True, "brokerIP": "192.0.2.1", "topicPrefix": "twc"}
+    )
+    policy = RecordingPolicy()
+    master.modules["Policy"] = {"ref": policy}
+    master.settings.update(INITIAL)
+    mqtt = Mock()
+    with patch.object(MQTTControl, "mqtt", mqtt):
+        MQTTControl(master)
+    onMessage = mqtt.Client.return_value.on_message
+    return master, policy, onMessage
 
 
-class TestMQTTControlConnectionHandling:
-    """Test MQTT Control connection handling."""
-    
-    @pytest.fixture
-    def mock_master(self):
-        """Create a mock master object."""
-        master = Mock()
-        master.config = {
-            "config": {},
-            "control": {
-                "MQTT": {
-                    "enabled": True,
-                    "brokerIP": "192.168.1.100",
-                    "topicPrefix": "twc"
-                }
-            }
-        }
-        master.releaseModule = Mock()
-        return master
-    
-    def test_mqttcontrol_connection_refused(self, mock_master):
-        """Test MQTT Control handles connection refused."""
-        from TWCManager.Control.MQTTControl import MQTTControl
-        
-        mock_mqtt = Mock()
-        mock_client = Mock()
-        mock_client.connect_async.side_effect = ConnectionRefusedError("Connection refused")
-        mock_mqtt.Client.return_value = mock_client
-        
-        with patch('TWCManager.Control.MQTTControl.MQTTControl.mqtt', mock_mqtt):
-            mqttcontrol = MQTTControl(mock_master)
-            
-            # Should handle error gracefully
-            assert mqttcontrol is not None
-    
-    def test_mqttcontrol_oserror(self, mock_master):
-        """Test MQTT Control handles OSError."""
-        from TWCManager.Control.MQTTControl import MQTTControl
-        
-        mock_mqtt = Mock()
-        mock_client = Mock()
-        mock_client.connect_async.side_effect = OSError("Network error")
-        mock_mqtt.Client.return_value = mock_client
-        
-        with patch('TWCManager.Control.MQTTControl.MQTTControl.mqtt', mock_mqtt):
-            mqttcontrol = MQTTControl(mock_master)
-            
-            # Should handle error gracefully
-            assert mqttcontrol is not None
+def send(onMessage, topic, payload):
+    onMessage(None, None, Mock(topic=topic, payload=payload.encode("utf-8")))
 
 
-class TestMQTTControlConfigAttributes:
-    """Test MQTT Control configuration attributes."""
-    
-    @pytest.fixture
-    def mock_master(self):
-        """Create a mock master object."""
-        master = Mock()
-        master.config = {
-            "config": {},
-            "control": {
-                "MQTT": {
-                    "enabled": True,
-                    "brokerIP": "192.168.1.100"
-                }
-            }
-        }
-        master.releaseModule = Mock()
-        return master
-    
-    def test_mqttcontrol_config_config_default(self, mock_master):
-        """Test configConfig defaults to empty dict."""
-        from TWCManager.Control.MQTTControl import MQTTControl
-        
-        with patch('TWCManager.Control.MQTTControl.MQTTControl.mqtt'):
-            mqttcontrol = MQTTControl(mock_master)
-            
-            assert isinstance(mqttcontrol.configConfig, dict)
-    
-    def test_mqttcontrol_config_mqtt_default(self, mock_master):
-        """Test configMQTT defaults to empty dict."""
-        from TWCManager.Control.MQTTControl import MQTTControl
-        
-        with patch('TWCManager.Control.MQTTControl.MQTTControl.mqtt'):
-            mqttcontrol = MQTTControl(mock_master)
-            
-            assert isinstance(mqttcontrol.configMQTT, dict)
-    
-    def test_mqttcontrol_topic_prefix_default(self):
-        """Test topicPrefix defaults to None."""
-        from TWCManager.Control.MQTTControl import MQTTControl
-        
-        master = Mock()
-        master.config = {
-            "config": {},
-            "control": {
-                "MQTT": {
-                    "enabled": True,
-                    "brokerIP": "192.168.1.100"
-                }
-            }
-        }
-        master.releaseModule = Mock()
-        
-        with patch('TWCManager.Control.MQTTControl.MQTTControl.mqtt'):
-            mqttcontrol = MQTTControl(master)
-            
-            assert mqttcontrol.topicPrefix is None
+@pytest.mark.parametrize(
+    "topic, payload, changed",
+    [
+        (
+            "twc/control/chargeNow",
+            "24,3600",
+            {"chargeNowAmps": 24, "chargeNowTimeEnd": 4600.0},
+        ),
+        (
+            "twc/control/chargeNow",
+            "32,60",
+            {"chargeNowAmps": 32, "chargeNowTimeEnd": 1060.0},
+        ),
+        (
+            "twc/control/chargeNow",
+            "1,0",
+            {"chargeNowAmps": 1, "chargeNowTimeEnd": 1000.0},
+        ),
+        # Above maxAmpsPerTWC but below the wiring limit master would allow
+        ("twc/control/chargeNow", "33,60", {}),
+        ("twc/control/chargeNow", "0,60", {}),
+        ("twc/control/chargeNow", "24,-1", {}),
+        ("twc/control/chargeNow", "abc,60", {}),
+        ("twc/control/chargeNow", "24", {}),
+        ("twc/control/chargeNowEnd", "", {"chargeNowAmps": 0, "chargeNowTimeEnd": 0}),
+        ("twc/control/nonScheduledAmpsMax", "0", {"nonScheduledAmpsMax": 0}),
+        ("twc/control/nonScheduledAmpsMax", "80", {"nonScheduledAmpsMax": 80}),
+        ("twc/control/nonScheduledAmpsMax", "81", {}),
+        ("twc/control/nonScheduledAmpsMax", "-1", {}),
+        ("twc/control/nonScheduledAmpsMax", "x", {}),
+        ("twc/control/nonScheduledAction", "1", {"nonScheduledAction": 1}),
+        ("twc/control/nonScheduledAction", "3", {"nonScheduledAction": 3}),
+        ("twc/control/nonScheduledAction", "0", {}),
+        ("twc/control/nonScheduledAction", "4", {}),
+        ("twc/control/nonScheduledAction", "x", {}),
+        # Another installation's prefix must not control this one
+        ("other/control/chargeNow", "24,3600", {}),
+        ("twc/status/chargeNow", "24,3600", {}),
+    ],
+)
+def test_command_applies_or_leaves_state_untouched(wired, topic, payload, changed):
+    master, policy, onMessage = wired
+
+    with patch("TWCManager.TWCMaster.time.time", return_value=NOW):
+        send(onMessage, topic, payload)
+
+    assert {k: master.settings[k] for k in INITIAL} == {**INITIAL, **changed}
+    accepted = bool(changed)
+    assert policy.applied == (1 if accepted else 0)
+    assert ("saveSettings" in master.backgroundTasksCmds) == accepted
 
 
-class TestMQTTControlCredentialHandling:
-    """Test MQTT Control credential handling."""
-    
-    @pytest.fixture
-    def mock_master(self):
-        """Create a mock master object."""
-        master = Mock()
-        master.config = {
-            "config": {},
-            "control": {
-                "MQTT": {
-                    "enabled": True,
-                    "brokerIP": "192.168.1.100",
-                    "username": "testuser",
-                    "password": "testpass"
-                }
-            }
-        }
-        master.releaseModule = Mock()
-        return master
-    
-    def test_mqttcontrol_credentials_set(self, mock_master):
-        """Test MQTT Control sets credentials when provided."""
-        from TWCManager.Control.MQTTControl import MQTTControl
-        
-        mock_mqtt = Mock()
-        mock_client = Mock()
-        mock_mqtt.Client.return_value = mock_client
-        
-        with patch('TWCManager.Control.MQTTControl.MQTTControl.mqtt', mock_mqtt):
-            mqttcontrol = MQTTControl(mock_master)
-            
-            # Verify username_pw_set was called
-            mock_client.username_pw_set.assert_called_once_with("testuser", "testpass")
-    
-    def test_mqttcontrol_no_credentials(self):
-        """Test MQTT Control handles missing credentials."""
-        from TWCManager.Control.MQTTControl import MQTTControl
-        
-        master = Mock()
-        master.config = {
-            "config": {},
-            "control": {
-                "MQTT": {
-                    "enabled": True,
-                    "brokerIP": "192.168.1.100"
-                }
-            }
-        }
-        master.releaseModule = Mock()
-        
-        mock_mqtt = Mock()
-        mock_client = Mock()
-        mock_mqtt.Client.return_value = mock_client
-        
-        with patch('TWCManager.Control.MQTTControl.MQTTControl.mqtt', mock_mqtt):
-            mqttcontrol = MQTTControl(master)
-            
-            # username_pw_set should not be called
-            mock_client.username_pw_set.assert_not_called()
+def test_stop_interrupts_main_thread(wired):
+    _, _, onMessage = wired
+    with patch.object(MQTTControl, "_thread") as thread:
+        send(onMessage, "twc/control/stop", "")
+    thread.interrupt_main.assert_called_once_with()
+
+
+@pytest.mark.parametrize(
+    "mqtt",
+    [
+        {"enabled": False, "brokerIP": "192.0.2.1"},
+        {"enabled": True, "brokerIP": None},
+        {},
+    ],
+)
+def test_disabled_or_brokerless_config_releases_module(tmp_path, mqtt):
+    master = makeMaster(tmp_path, mqtt)
+    client = Mock()
+    with patch.object(MQTTControl, "mqtt", client):
+        MQTTControl(master)
+    assert "MQTTControl" in master.releasedModules
+    client.Client.assert_not_called()
