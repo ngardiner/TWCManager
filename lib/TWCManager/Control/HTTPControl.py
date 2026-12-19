@@ -756,12 +756,16 @@ def CreateHTTPHandlerClass(master):
                     self.end_headers()
                     self.wfile.write("".encode("utf-8"))
                     return
-                name = str(data.get("offsetName", None))
-                value = float(data.get("offsetValue", 0))
+                name = data.get("offsetName", None)
+                valid_value, value, _ = APIValidator.validate_float(
+                    data.get("offsetValue", 0)
+                )
                 unit = str(data.get("offsetUnit", ""))
 
                 if (
-                    name
+                    isinstance(name, str)
+                    and name
+                    and valid_value
                     and value
                     and (unit == "A" or unit == "W")
                     and len(name) < 32
