@@ -93,7 +93,7 @@ class Kostal:
     # Makes sure that an open Modbus-Connection is gracefully closed
     #
     def __del(self):
-        if self.modbus.is_open() is True:
+        if self.modbus.is_open:
             self.modbus.close()
 
     #
@@ -102,7 +102,7 @@ class Kostal:
     #
     def __readModbus(self, address, data_format="Float"):
         # open the Modbus connection if neccessary
-        if not self.modbus.is_open():
+        if not self.modbus.is_open:
             self.modbus.open()
 
         # default data length is 1 ('U16')
