@@ -13,13 +13,7 @@ import time
 import pytest
 
 from tests.unit.teslatokens import fleet_token, make_jwt, new_api, owner_token
-from tests.unit.test_teslamate_token_sync import (  # noqa: F401 (fixtures)
-    exp,
-    fake_db,
-    make_teslamate,
-    master_with_settings,
-    refresh_endpoints,
-)
+from tests.unit.teslamate_helpers import exp, make_teslamate, master_with_settings
 
 SYNCED_EXPIRY = 99999 * 99999 * 99999
 

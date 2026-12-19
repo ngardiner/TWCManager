@@ -9,10 +9,8 @@ from unittest.mock import Mock
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
 from TWCManager.Vehicle.Watch import Watch
 
-from tests.unit.reconcile_helpers import attachFleet, liveFeed, runPending
-from tests.unit.test_command_path_parity import FleetCar, paid
-from tests.unit.test_limit_reconciler import setup
-from tests.unit.test_telemetry_registry import teslamate  # noqa: F401
+from tests.unit.reconcile_helpers import attachFleet, liveFeed, runPending, setup
+from tests.unit.command_helpers import FleetCar, paid
 
 from tests.unit.teslatokens import (
     OWNER_API_URL,

@@ -14,11 +14,9 @@ from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
 from TWCManager.Vehicle.HomeAssistant import HomeAssistant
 from TWCManager.Vehicle.TeslaAPI import TeslaAPI
 from TWCManager.Vehicle.TeslaBLE import TeslaBLE
-from tests.unit.test_gen2twc_provider import CONFIG
-from tests.unit.test_homeassistant_registry import make_ha
-from tests.unit.test_provider_order import ble as bleStub   # the Phase 1 fixture: (ha, registry)
-from tests.unit.test_provider_order import fleet as fleetStub
-from tests.unit.test_provider_order import owner as ownerStub
+from tests.unit.gen2_helpers import CONFIG
+from tests.unit.provider_helpers import make_ha, fleet as fleetStub, owner as ownerStub
+from tests.unit.provider_helpers import ble as bleStub  # the Phase 1 fixture: (ha, registry)
 VIN = "5YJ3E1EA1KF000001"
 
 def test_home_assistant_provider_follows_entities():

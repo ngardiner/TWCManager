@@ -9,8 +9,8 @@ import pytest
 
 from TWCManager.Vehicle import Presence as P
 from tests.unit.reconcile_helpers import placeAt
-from tests.unit.test_presence import VIN2, home, later
-from tests.unit.test_limit_reconciler import VIN
+from tests.unit.presence_helpers import VIN2, home, later
+from tests.unit.gen2_helpers import VIN
 
 
 def cars():

@@ -2,20 +2,11 @@
 import pytest
 from unittest.mock import ANY, Mock
 
-from tests.unit.teslatokens import FakeMaster, fleet_token, new_api, wire_reads
+from tests.unit.teslatokens import fleet_token, new_api
 from TWCManager.Vehicle.Reconcile.Outcome import DONE, Outcome
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
 from tests.unit.vehicle_helpers import commands
-
-VIN = "5YJ3E1EA1KF000001"
-
-
-def api_with_registry():
-    master = FakeMaster()
-    master.vehicleRegistry = VehicleRegistry({})
-    api = new_api(master=master)
-    wire_reads(master.vehicleRegistry, *api.providers())
-    return api, master.vehicleRegistry
+from tests.unit.teslaapi_helpers import VIN, api_with_registry
 
 
 def test_vehicle_joins_registry_and_claims_teslaapi():
@@ -385,7 +376,7 @@ def test_an_incomplete_vehicle_data_answer_logs_what_is_missing(caplog):
 
 def test_min_battery_level_at_home_reads_the_registry_and_queues_nothing():
     from tests.unit.reconcile_helpers import HOME, placeAt
-    from tests.unit.test_limit_reconciler import setup
+    from tests.unit.reconcile_helpers import setup
 
     m, r, v, c = setup(here=False); api = new_api(master=m)
     api.addVehicle({"id": 1, "vin": VIN, "display_name": None}); placeAt(m, v, HOME)

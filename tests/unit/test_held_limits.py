@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import pytest
 
 from TWCManager.Vehicle.Reconcile.HeldLimits import HeldLimit, HeldLimits
-from tests.unit.test_gen2twc_provider import CONFIG, make, VIN
+from tests.unit.gen2_helpers import CONFIG, make, VIN
 from TWCManager.TWCMaster import TWCMaster
 
 VIN2 = "5YJ3E1EA1KF000002"
@@ -257,7 +257,7 @@ def test_store_works_before_load_and_on_a_bare_master():
 
 
 def test_teslaapi_listing_without_a_store_is_harmless():
-    from tests.unit.test_teslaapi_registry import api_with_registry
+    from tests.unit.teslaapi_helpers import api_with_registry
 
     api, reg = api_with_registry()
     api.addVehicle({"id": 1, "vin": VIN, "display_name": "C"})
@@ -385,7 +385,7 @@ def test_listing_before_load_is_resolved_on_the_next_check(tmp_path, requests_mo
     # TeslaMate token sync and retained telemetry can list cars before
     # loadSettings runs: the next token refresh resolves (free calls only)
     from tests.unit.teslatokens import FLEET_NA_URL, fleet_token
-    from tests.unit.test_teslaapi_registry import api_with_registry
+    from tests.unit.teslaapi_helpers import api_with_registry
 
     m = fileMaster(tmp_path, {"chargeLimits": {"1492931337": [75, 60]}})
     api, reg = api_with_registry()

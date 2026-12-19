@@ -2,11 +2,11 @@ import json
 
 import pytest
 import urllib.parse
-from http.server import BaseHTTPRequestHandler
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
 from TWCManager.TWCSlave import TWCSlave
+from tests.unit.web_helpers import _handler, _post
 
 VIN = "5YJ3E1EA1KF000001"
 
@@ -48,14 +48,6 @@ def _master(reg, teslaapi=None):
     master.chargingPoints = Mock(return_value=[])
     master.watch = None
     return master
-
-
-def _handler(master):
-    from TWCManager.Control.HTTPControl import CreateHTTPHandlerClass
-
-    cls = CreateHTTPHandlerClass(master)
-    with patch.object(BaseHTTPRequestHandler, "__init__", lambda *a, **k: None):
-        return cls()
 
 
 def _registry():
@@ -141,14 +133,6 @@ def test_learn_home_location_from_selection():
     master.setHomeLat.assert_called_once_with("47.5")
 
 
-def _post(h, body):
-    request = Mock()
-    request.url = urllib.parse.urlparse("/api/sendTeslaAPICommand")
-    request.post_data = json.dumps(body).encode()
-    h.do_API_POST.__func__(request)
-    return request
-
-
 def test_send_teslaapi_command_takes_a_vin():
     master = _master(VehicleRegistry({}))
     # True: a one-shot attempt was submitted to a lane
@@ -189,7 +173,7 @@ def test_unset_home_location_twice_is_not_an_error():  # M5
 
 def _listed_car_slave():
     # A car listed by a real TeslaAPI, on one TWC's lastVIN
-    from tests.unit.test_teslaapi_registry import api_with_registry
+    from tests.unit.teslaapi_helpers import api_with_registry
 
     api, reg = api_with_registry()
     api.addVehicle({"id": 1, "vin": VIN, "display_name": "C"})

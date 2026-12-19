@@ -3,6 +3,7 @@
 
   - a few calls keep the one caller their locking or cost depends on
   - only serial thread code writes to the RS-485 interface
+  - no test module imports from another test module
   - comments and docstrings name no phase, issue or PR number
 
 Prints each offending line and exits 1. Exits 2 if git itself fails, so a
@@ -21,6 +22,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # (git grep options, paths, files allowed to match)
 CHECKS = [
+    # Shared test helpers live in helper modules and conftest.py: a test
+    # module that imports another's fixtures breaks when that one changes
+    (
+        [
+            "-E",
+            "-e",
+            r"^[[:space:]]*(from|import)[[:space:]]+([A-Za-z0-9_]+\.)*test_[A-Za-z0-9_]*",
+        ],
+        ["tests"],
+        (),
+    ),
     # update_vehicle_data is a paid read: only the providers, which count
     # its cost, call it
     (

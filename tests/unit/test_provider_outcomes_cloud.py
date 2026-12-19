@@ -5,9 +5,9 @@ from unittest.mock import Mock
 import requests_mock as rm
 from TWCManager.Vehicle.Providers import Capability as C
 from TWCManager.Vehicle.Reconcile import Outcome as O
-from tests.unit.test_teslaapi_registry import api_with_registry, VIN
+from tests.unit.teslaapi_helpers import api_with_registry, VIN, calls, fleet
 from tests.unit.teslatokens import fleet_token, owner_token
-from tests.unit.test_homeassistant_registry import make_ha
+from tests.unit.provider_helpers import make_ha
 
 @pytest.fixture(autouse=True)
 def awake_car(request):
@@ -15,12 +15,6 @@ def awake_car(request):
     if "requests_mock" in request.fixturenames:
         request.getfixturevalue("requests_mock").get(re.compile(r".*/api/1/vehicles/5YJ3E1EA1KF000001$"), json={"response": {"state": "online"}})
 
-def fleet(requests_mock, status=200, result=True, reason=""):
-    api, reg = api_with_registry(); api.addVehicle({"id": 1, "vin": VIN, "display_name": "C"}); api.storeToken(fleet_token())
-    requests_mock.post(re.compile(r".*/command/.*"), status_code=status, json={"response": {"result": result, "reason": reason}})
-    return api, reg, api.providers()[1]
-
-def calls(requests_mock, part): return [r for r in requests_mock.request_history if part in r.url]
 
 def test_fleet_command_outcomes_and_one_request_each(requests_mock):
     api, reg, p = fleet(requests_mock); assert p.setChargeLimit(VIN, 80).kind == O.DONE and len(calls(requests_mock, "set_charge_limit")) == 1
@@ -87,7 +81,7 @@ def test_ha_outcomes():
 
 def test_an_expired_token_is_refreshed_and_the_command_sent_once_more(requests_mock):
     from tests.unit.teslatokens import FLEET_REFRESH_URL
-    from tests.unit.test_teslaapi_refresh import token_response
+    from tests.unit.teslaapi_helpers import token_response
     api, reg, p = fleet(requests_mock); api.storeToken(fleet_token(), "refresh-me")
     requests_mock.post(re.compile(r".*/command/.*"), [{"status_code": 401, "text": "token expired"}, {"json": {"response": {"result": True}}}])
     refresh = requests_mock.post(FLEET_REFRESH_URL, json=token_response(fleet_token(jti="new")))
@@ -252,7 +246,7 @@ def test_a_503_refresh_keeps_the_tokens_and_stops_paying(requests_mock):
     assert len(calls(requests_mock, "charge_stop")) == 1 and calls(requests_mock, "wake_up") == [] and refresh.call_count == 1
 
 def test_a_later_successful_refresh_restores_commands(requests_mock):
-    from tests.unit.test_teslaapi_refresh import token_response
+    from tests.unit.teslaapi_helpers import token_response
     api, reg, p, url = _expiring(requests_mock)
     requests_mock.post(url, status_code=502); p.stopCharging(VIN); assert not api.fleetSlot.usable("command")
     requests_mock.post(url, json=token_response(fleet_token(jti="new")))
@@ -307,7 +301,8 @@ def test_a_low_rate_is_done_only_when_both_sends_land(requests_mock, monkeypatch
 
 def test_an_expired_token_on_wake_is_refreshed_at_fleet_auth_once(requests_mock, monkeypatch):   # PARTIAL: wake 401
     from tests.unit.teslatokens import FLEET_REFRESH_URL
-    from tests.unit.test_teslaapi_refresh import AUTH_TOKEN_URL, token_response
+    from tests.unit.teslatokens import AUTH_TOKEN_URL
+    from tests.unit.teslaapi_helpers import token_response
     api, reg, p = fleet(requests_mock); api.storeToken(fleet_token(), "refresh-me"); asleep(requests_mock, monkeypatch, api)
     requests_mock.post(re.compile(r".*/wake_up$"), [{"status_code": 401, "text": "token expired"}, {"json": {"response": {"state": "online"}}}])
     fleetAuth = requests_mock.post(FLEET_REFRESH_URL, json=token_response(fleet_token(jti="new"))); owner = requests_mock.post(AUTH_TOKEN_URL, json={})

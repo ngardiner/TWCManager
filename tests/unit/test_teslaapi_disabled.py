@@ -8,10 +8,10 @@ from unittest.mock import Mock
 
 def test_storm_watch_without_the_tesla_api_sends_nothing(requests_mock):
     from tests.unit.teslatokens import new_api
-    from tests.unit.test_teslapowerwall2_ems import TestStormWatchTokenSlots
+    from tests.unit.powerwall_helpers import powerwall
 
     api = new_api()
-    pw = TestStormWatchTokenSlots()._powerwall(api)
+    pw = powerwall(api)
     api.master.getModuleByName = Mock(return_value=None)
     pw.getStormWatch()
     assert requests_mock.call_count == 0

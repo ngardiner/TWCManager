@@ -4,10 +4,27 @@ import pytest
 import requests
 
 from TWCManager.Vehicle.Watch import DEFAULTS, Watch, fleetOnly
-from tests.unit.reconcile_helpers import AWAY, HOME, attachFleet, bleAnswers, bleReads, placeAt, runPending
-from tests.unit.test_command_path_parity import FLEET, FleetCar, counts, paid
-from tests.unit.test_limit_reconciler import VIN, setup
-from tests.unit.test_watch import apiOnly, chargingFleetCar, later, noScan, northOfHome, rise
+from tests.unit.reconcile_helpers import (
+    AWAY,
+    HOME,
+    attachFleet,
+    bleAnswers,
+    bleReads,
+    placeAt,
+    runPending,
+    setup,
+)
+from tests.unit.command_helpers import FLEET, FleetCar, counts, paid
+from tests.unit.gen2_helpers import VIN
+from tests.unit.watch_helpers import (
+    apiOnly,
+    chargingFleetCar,
+    later,
+    noScan,
+    northOfHome,
+    rise,
+    start,
+)
 
 CHARGING = dict(charging_state="Charging", charger_actual_current=32, charger_voltage=240)
 SAVE = {"cmd": "saveSettings"}
@@ -22,12 +39,6 @@ def upload(requests_mock, **charge):
     requests_mock.get(FLEET + VIN + "/vehicle_data_cached", json=answer)
     return charge
 
-def start(requests_mock, at=HOME, state="online"):
-    # A Fleet-only car, awake unless said, its first status check done; saved: the saves asked
-    m, r, v, c, car = apiOnly(requests_mock, state=state, at=at); placeAt(m, v, at)
-    w = Watch(m, clock=c); saved = []; m.queue_background_task = lambda task, delay=0: saved.append(task)
-    w.pass_(); runPending(r.cloud)
-    return m, r, v, c, w, saved, car
 
 def run(m, v, c, w, r, n, secs=60):
     for _ in range(n): later(m, v, c, secs); w.pass_(); runPending(r.cloud)

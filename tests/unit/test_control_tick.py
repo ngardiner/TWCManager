@@ -13,53 +13,16 @@ from TWCManager.ControlTick import ControlTick
 from TWCManager.EVSEInstance.ChargingPoint import ChargingPoint
 from TWCManager.EVSEInstance.VehicleEndpoint import vehicleEndpoints
 from TWCManager.Interface.RS485 import RS485
-from TWCManager.TWCMaster import TWCMaster
 from TWCManager.Vehicle.Watch import Watch, notWatched
 from TWCManager.TWCSlave import Offer
 from TWCManager.Vehicle.Reconcile.Desired import AMPS
-from tests.unit.gen2_helpers import _beat, tickThenBeat
-from tests.unit.test_charging_points import VIN, VIN2, car, real, setAmps
-from tests.unit.test_gen2twc_provider import CONFIG
-from tests.unit.test_gen3twc_provider import vitals
+from tests.unit.gen2_helpers import _beat, tickThenBeat, charging, pureGen2
+from tests.unit.charging_helpers import VIN, VIN2, car, real, setAmps
+from tests.unit.gen3_helpers import vitals
 
 
 def target(s):
     return s.pointAmps
-
-
-def pureGen2(feed, config=None, slaves=2):
-    # A pure-Gen2 install: no TeslaAPI module (TeslaAPI disabled), so no
-    # car is listed; the slaves are charging and heard from
-    cfg = dict(
-        CONFIG,
-        config=dict(
-            CONFIG["config"],
-            defaultVoltage=240,
-            numberOfPhases=1,
-            fakeMaster=1,
-            displayMilliseconds=False,
-            **(config or {})
-        ),
-    )
-    m = TWCMaster(b"\x77\x77", cfg)
-    m.queue_background_task = Mock()
-    policy = Mock()
-    policy.policyIsGreen.return_value = False
-    iface = Mock()
-    modules = {"Policy": policy}
-    m.getModuleByName = lambda n: modules.get(n)
-    m.registerModule({"name": "Dummy", "ref": iface, "type": "Interface"})
-    m.getMaxAmpsToDivideAmongSlaves = lambda: feed
-    for i in range(slaves):
-        charging(m, actual=20.0, twcid=bytes([0x82, 0x44 + i]))
-    return m
-
-
-def charging(m, actual, twcid=b"\x82\x50"):
-    s = m.newSlave(twcid, 80)
-    s.heardFrom = True
-    s.reportedState, s.reportedAmpsMax, s.reportedAmpsActual = 0x01, 32, actual
-    return s
 
 
 def test_teslaapi_disabled_install_uses_the_one_distributor():

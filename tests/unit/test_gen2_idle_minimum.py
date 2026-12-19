@@ -8,9 +8,9 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from TWCManager.TWCMaster import TWCMaster
-from tests.unit.test_gen2twc_provider import CONFIG
+from tests.unit.gen2_helpers import CONFIG
 from tests.unit.reconcile_helpers import placeAt
-from tests.unit.test_provider_order import fleet
+from tests.unit.provider_helpers import fleet
 
 VIN = "5YJ3E1EA1KF000001"
 

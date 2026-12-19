@@ -1,7 +1,7 @@
 import json
 from unittest.mock import Mock
 
-from tests.unit.test_settings_lock import make
+from tests.unit.settings_helpers import make
 
 VIN = "5YJ3E1EA1KF000001"
 

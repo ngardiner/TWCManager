@@ -188,7 +188,7 @@ EXPECTED.update(
 @pytest.mark.parametrize("path,status", sorted(EXPECTED, key=str))
 def test_every_path_classifies_status_codes(path, status, requests_mock, caplog):
     from tests.unit.teslatokens import FLEET_REFRESH_URL, add_home_vehicle, new_api
-    from tests.unit.test_teslaapi_refresh import token_response
+    from tests.unit.teslaapi_helpers import token_response
 
     caplog.set_level(1)
     api = new_api()
@@ -270,7 +270,7 @@ def test_a_refresh_spends_one_of_a_reads_three_tries(requests_mock, monkeypatch)
     # tries: a read never pays for more than three vehicle_data requests
     import TWCManager.Vehicle.TeslaAPI as T
     from tests.unit.teslatokens import FLEET_REFRESH_URL, add_home_vehicle, new_api
-    from tests.unit.test_teslaapi_refresh import token_response
+    from tests.unit.teslaapi_helpers import token_response
 
     monkeypatch.setattr(T.time, "sleep", Mock())
     api = new_api()
@@ -309,7 +309,7 @@ def test_a_read_refreshes_at_most_once_across_its_tries(
 ):   # slim Task 13: one tries budget in place of resend/retried
     import TWCManager.Vehicle.TeslaAPI as T
     from tests.unit.teslatokens import FLEET_REFRESH_URL, add_home_vehicle, new_api
-    from tests.unit.test_teslaapi_refresh import token_response
+    from tests.unit.teslaapi_helpers import token_response
 
     monkeypatch.setattr(T.time, "sleep", Mock())
     api = new_api()
@@ -338,7 +338,7 @@ def test_a_fleet_401_never_refreshes_the_owner_slot(path, requests_mock):
         new_api,
         owner_token,
     )
-    from tests.unit.test_teslaapi_refresh import owner_refresh_token, token_response
+    from tests.unit.teslaapi_helpers import owner_refresh_token, token_response
 
     api = new_api()
     api.storeToken(owner_token(), owner_refresh_token())

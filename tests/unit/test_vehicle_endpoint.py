@@ -4,34 +4,12 @@ from unittest.mock import Mock
 from TWCManager.EVSEInstance.VehicleEndpoint import VehicleEndpoint, _blindTWCs, vehicleEndpoints
 from TWCManager.Vehicle.Providers import Capability as C
 from TWCManager.Vehicle.Providers.Order import ProviderOrder
-from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
-from tests.unit.reconcile_helpers import AWAY, HOME, placeAt
-from tests.unit.test_provider_order import ble, fleet, twc
-from tests.unit.test_teslaapi_registry import api_with_registry
-from tests.unit.test_limit_reconciler import setup
+from tests.unit.reconcile_helpers import HOME, placeAt, setup
+from tests.unit.provider_helpers import ble, fleet, twc
+from tests.unit.teslaapi_helpers import api_with_registry
 from tests.unit.teslatokens import fleet_token, owner_token
-VIN1 = "5YJ3E1EA1KF000001"; VIN2 = "5YJ3E1EA1KF000002"
+from tests.unit.vehicle_helpers import VIN1, VIN2, car, master, provider
 
-def master(settings=None, *providers, slaves=()):
-    m = Mock(); m.settings = settings or {}; m.config = {"config": {"wiringMaxAmpsPerTWC": 32, "defaultVoltage": 240}}
-    m.vehicleRegistry = VehicleRegistry({}); m.providerOrder = ProviderOrder(m)
-    for p in providers: m.providerOrder.register(p)
-    carapi = Mock(); carapi.enabled.return_value = True
-    m.getHomeLatLon = lambda: [m.settings.get("homeLat", 10000), m.settings.get("homeLon", 10000)]
-    m.getModuleByName = lambda n: carapi if n == "TeslaAPI" else None; m.getSlaveTWCs = lambda: list(slaves)
-    m.getModulesByType = lambda t: []                                            # no RS-485 interface loaded
-    m.busUp = lambda: False
-    return m
-
-def car(m, vin, home=True, plugged=True):
-    v = m.vehicleRegistry.getOrCreate(vin, "OwnerAPI"); v.attach("TeslaAPI", SimpleNamespace(VIN=vin)); placeAt(m, v, HOME if home else AWAY)
-    if plugged:
-        v.observe("pluggedIn", True, "OwnerAPI")  # plugged in where it is
-    return v
-
-def provider(e):
-    # The provider that would set this endpoint's rate ("" for none)
-    candidates = e._candidates(); return candidates[0].name if candidates else ""
 
 def slave(key=None, amps=0.0, state=0x00): return SimpleNamespace(vehicleKey=key, reportedAmpsActual=amps, reportedState=state)
 

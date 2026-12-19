@@ -27,13 +27,13 @@ from tests.unit.teslatokens import (
     no_threads,
     owner_token,
 )
-from tests.unit.test_teslaapi_refresh import (
+from tests.unit.teslaapi_helpers import (
     OPAQUE_REFRESH,
     owner_refresh_token,
     sync_on,
     token_response,
 )
-from tests.unit.test_teslamate_token_sync import master_with_settings
+from tests.unit.teslamate_helpers import master_with_settings
 
 VEHICLE_DATA = {
     "response": {

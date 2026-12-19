@@ -48,8 +48,8 @@ from TWCManager.Control.Views import _gen3View, _pointView, chargingPointsView, 
 from TWCManager.EVSEInstance.Gen3TWC import Gen3TWC
 from TWCManager.Vehicle.Reconcile.Desired import AMPS
 from TWCManager.Vehicle.Registry.Vehicle import Vehicle
-from tests.unit.test_charging_points import VIN, VIN2, car, real
-from tests.unit.test_gen3twc_provider import vitals
+from tests.unit.charging_helpers import VIN, VIN2, car, real
+from tests.unit.gen3_helpers import vitals
 
 
 def rawVitals(unit, data):
@@ -239,7 +239,7 @@ from TWCManager.Control.Views import (
 )
 from TWCManager.Vehicle.Reconcile.Desired import CHARGE_LIMIT, CHARGING, RELEASE, Attempt
 from TWCManager.Vehicle.Reconcile.Outcome import HELD, UNREACHABLE, Outcome
-from tests.unit.test_vehicles_page import VIN as CAR, master, spending
+from tests.unit.web_helpers import VIN as CAR, master, spending
 
 
 def entry(view, key=CAR):
@@ -429,7 +429,7 @@ def test_pending_data_hides_satisfied_and_settled():
 
 
 def test_pending_data_shows_a_settled_desire_the_car_drifted_from():
-    from tests.unit.test_limit_reconciler import ble, setup
+    from tests.unit.reconcile_helpers import ble, setup
     from TWCManager.Vehicle.Reconcile import Outcome as O
     from TWCManager.Vehicle.Reconcile.Reconciler import RETRY
 
@@ -449,7 +449,7 @@ def test_pending_data_shows_a_settled_desire_the_car_drifted_from():
 
 
 def test_pending_data_shows_a_limit_held_asleep_until_reported():
-    from tests.unit.test_limit_reconciler import ble, setup
+    from tests.unit.reconcile_helpers import ble, setup
 
     m, r, v, c = setup(ble())
     v.observe("state", "asleep", "TeslaBLE")
@@ -742,7 +742,7 @@ def _checkHooks(html, data):
 
 
 def dottedMaster():
-    from tests.unit.test_vehicles_page import master as vehiclesMaster
+    from tests.unit.web_helpers import master as vehiclesMaster
 
     m = vehiclesMaster()
     m.vehicleRegistry.beginPlugSession("Gen3TWC-192.168.1.50")
@@ -754,7 +754,7 @@ def dottedMaster():
 
 
 def test_vehicles_hooks_match_the_api_with_dotted_keys():
-    from tests.unit.test_vehicles_page import render
+    from tests.unit.web_helpers import render
 
     m = dottedMaster()
     html = render(m)
@@ -775,7 +775,7 @@ def test_vehicles_hooks_match_the_api_with_dotted_keys():
 
 
 def test_vehicle_detail_hooks_match_the_api():
-    from tests.unit.test_vehicle_detail_page import render
+    from tests.unit.web_helpers import renderDetail as render
 
     m = dottedMaster()
     ble = Mock()

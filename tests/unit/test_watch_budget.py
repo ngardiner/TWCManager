@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 from TWCManager.Vehicle.WatchBudget import EVENT, ROUTINE, WatchBudget
 from tests.unit.reconcile_helpers import Clock
-from tests.unit.test_gen2twc_provider import make as make_master
+from tests.unit.gen2_helpers import make as make_master
 
 
 def test_event_reads_may_spend_the_whole_bucket_but_routine_stops_at_the_floor():

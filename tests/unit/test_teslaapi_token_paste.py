@@ -18,7 +18,7 @@ from tests.unit.teslatokens import (
     new_api,
     owner_token,
 )
-from tests.unit.test_teslaapi_refresh import (
+from tests.unit.teslaapi_helpers import (
     OPAQUE_REFRESH,
     owner_refresh_token,
     save_settings,
@@ -204,8 +204,8 @@ def test_remove_token_route():
 
 
 def test_fleet_login_allowed_while_sync_on_and_fleet_slot_free(requests_mock):
-    from tests.unit.test_teslaapi_fleetlogin import PKCE_TOKEN_URL, TOKENS
-    from tests.unit.test_teslaapi_fleetlogin import new_api as login_api
+    from tests.unit.teslaapi_helpers import PKCE_TOKEN_URL, TOKENS
+    from tests.unit.teslaapi_helpers import login_api
 
     api = login_api()
     api.master.getModuleByName = Mock(return_value=api)
@@ -242,8 +242,8 @@ def test_login_form_shown_when_fleet_slot_free_and_hidden_when_synced():
 
 
 def test_fleet_login_refused_before_exchange_when_fleet_slot_synced(requests_mock):
-    from tests.unit.test_teslaapi_fleetlogin import PKCE_TOKEN_URL, TOKENS
-    from tests.unit.test_teslaapi_fleetlogin import new_api as login_api
+    from tests.unit.teslaapi_helpers import PKCE_TOKEN_URL, TOKENS
+    from tests.unit.teslaapi_helpers import login_api
 
     api = login_api()
     api.storeToken(fleet_token(jti="s"), "", "synced")

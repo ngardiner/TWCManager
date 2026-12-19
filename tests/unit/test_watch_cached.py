@@ -5,10 +5,17 @@ from TWCManager.Vehicle import Presence as P
 from TWCManager.Vehicle.Providers.TeslaAPIProviders import FleetCachedProvider
 from TWCManager.Vehicle.Watch import DEFAULTS, Watch
 from TWCManager.Vehicle.WatchBudget import EVENT
-from tests.unit.reconcile_helpers import AWAY, HOME, listApi, placeAt, runPending
-from tests.unit.test_command_path_parity import FLEET, OWNER, FleetCar, counts, paid
-from tests.unit.test_limit_reconciler import VIN, setup
-from tests.unit.test_watch import apiOnly, chargingFleetCar, later, namedFleetCar, passes, readsAt
+from tests.unit.reconcile_helpers import AWAY, HOME, listApi, placeAt, runPending, setup
+from tests.unit.command_helpers import FLEET, OWNER, FleetCar, counts, paid
+from tests.unit.gen2_helpers import VIN
+from tests.unit.watch_helpers import (
+    apiOnly,
+    chargingFleetCar,
+    later,
+    namedFleetCar,
+    passes,
+    readsAt,
+)
 
 
 def snapshotAt(requests_mock, stamp):

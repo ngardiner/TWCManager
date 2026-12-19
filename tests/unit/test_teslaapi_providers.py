@@ -10,9 +10,8 @@ from requests_mock import ANY
 
 from TWCManager.Vehicle.Providers import Capability as C
 from TWCManager.Vehicle.Reconcile import Outcome as O
-from tests.unit.test_teslaapi_registry import api_with_registry, VIN
-from tests.unit.teslatokens import fleet_token, owner_token
-from tests.unit.teslatokens import wire_reads
+from tests.unit.teslaapi_helpers import api_with_registry, VIN
+from tests.unit.teslatokens import fleet_token, owner_token, wire_reads
 from tests.unit.vehicle_helpers import commands
 
 OWNER_VEHICLE = "https://owner-api.teslamotors.com/api/1/vehicles/" + VIN
@@ -183,8 +182,8 @@ def test_a_refused_owner_read_hands_reads_to_fleet(requests_mock):
 
 def test_two_callers_inside_read_max_age_pay_once(requests_mock):
     from tests.unit.reconcile_helpers import HOME, attachFleet
-    from tests.unit.test_command_path_parity import FleetCar, paid
-    from tests.unit.test_limit_reconciler import setup
+    from tests.unit.command_helpers import FleetCar, paid
+    from tests.unit.reconcile_helpers import setup
     from TWCManager.Vehicle.Registry.Fields import READ_MAX_AGE
 
     m, r, v, c = setup(here=False); car = FleetCar(requests_mock, state="online", at=HOME); attachFleet(m, v, car)

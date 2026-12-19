@@ -2,18 +2,7 @@ import json
 import threading
 from unittest.mock import Mock, patch
 
-from TWCManager.TWCMaster import TWCMaster
-
-CONFIG = {
-    "config": {
-        "debugOutputToFile": False,
-        "subtractChargerLoad": False,
-        "treatGenerationAsGridDelivery": False,
-        "wiringMaxAmpsAllTWCs": 80,
-        "maxAmpsAllowedFromGrid": None,
-        "settingsPath": None,
-    }
-}
+from tests.unit.settings_helpers import make
 
 
 class CountingLock:
@@ -32,16 +21,6 @@ class CountingLock:
 
     def _is_owned(self):
         return self._lock._is_owned()
-
-
-def make(tmp_path):
-    cfg = {"config": dict(CONFIG["config"], settingsPath=str(tmp_path))}
-    m = TWCMaster("AB", cfg)
-    api = Mock()
-    api.fleetSlot = Mock(accessToken="", refreshToken="", expireTime=0, source="pasted")
-    api.ownerSlot = Mock(accessToken="", refreshToken="", expireTime=0, source="pasted")
-    m.getModuleByName = Mock(side_effect=lambda n: api if n == "TeslaAPI" else None)
-    return m
 
 
 def test_settings_lock_is_reentrant(tmp_path):

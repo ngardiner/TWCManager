@@ -6,7 +6,8 @@ import pytest
 from TWCManager.Vehicle.Reconcile import Belief as B
 from TWCManager.Vehicle.Reconcile import Outcome as O
 from TWCManager.Vehicle.Reconcile.Desired import AMPS, CHARGE_LIMIT, CHARGING
-from tests.unit.test_limit_reconciler import VIN, ble, cmds, prov, setup
+from tests.unit.gen2_helpers import VIN
+from tests.unit.reconcile_helpers import ble, cmds, prov, setup
 
 WIRING = dict(wiringMaxAmpsAllTWCs=48, wiringMaxAmpsPerTWC=48, minAmpsPerTWC=6)
 

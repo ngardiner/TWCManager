@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from TWCManager.Pricing.TeslaPricing import TeslaPricing
-from tests.unit.test_teslapowerwall2_ems import CPP_RATES, CPP_SEASON, DUKE, DUKE_PRICED
+from tests.unit.powerwall_helpers import CPP_RATES, CPP_SEASON, DUKE, DUKE_PRICED
 
 
 class Frozen(datetime):

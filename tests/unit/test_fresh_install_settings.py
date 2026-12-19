@@ -3,9 +3,9 @@ as an existing file would, so pages and policy that read them work."""
 
 import json
 
-from tests.unit.test_settings_lock import make
+from tests.unit.settings_helpers import make
 
-from tests.unit.test_vehicles_page import render
+from tests.unit.web_helpers import render
 
 
 def test_fresh_install_creates_builtin_vehicle_groups(tmp_path):

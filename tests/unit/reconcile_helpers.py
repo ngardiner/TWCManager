@@ -4,16 +4,21 @@
 import time
 from types import SimpleNamespace
 from typing import List
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
+from TWCManager.EVSEInstance.ChargingPoint import groupEndpoints
+from TWCManager.EVSEInstance.VehicleEndpoint import VehicleEndpoint
 from TWCManager.Vehicle.Providers import Capability as C
 from TWCManager.Vehicle.Providers.Order import ProviderOrder
 from TWCManager.Vehicle.Providers.Provider import Provider
+from TWCManager.Vehicle.Reconcile.Desired import DesiredStore
 from TWCManager.Vehicle.Reconcile.Outcome import ERROR, Outcome
+from TWCManager.Vehicle.Reconcile.Reconciler import VehicleReconciler
 from TWCManager.Vehicle.Reconcile.Run import Job
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
 from TWCManager.Vehicle.TeslaBLE import TeslaBLE
 from TWCManager.VehicleCommandQueue import VehicleCommandQueue
+from tests.unit.gen2_helpers import VIN, make as make_master
 from tests.unit.teslatokens import fleet_token, new_api, owner_token
 
 
@@ -340,3 +345,56 @@ def entries(q):
     # A queue's pending attempts, stops first
     with q._cond:
         return list(q._high.values()) + list(q._low.values())
+
+
+def setup(*providers, clock=True, here=True, battery=60, ble=False):
+    # ble: the real TeslaBLE module and its provider; tests stub what it runs
+    # here: the car is plugged in at home, so every message applies to it
+    m, s = make_master(); c = Clock(1000.0) if clock else time.time
+    m.config = dict(m.config, config=dict(m.config["config"]))          # never the shared CONFIG
+    if clock: m.vehicleRegistry._clock = c
+    for p in providers: m.providerOrder.register(p)
+    m.desired = DesiredStore(clock=c); m.vehicleRegistry.removed = m.desired.forget; m.heldLimits.load()
+    m.reconciler = r = inline(VehicleReconciler(m, clock=c)); v = m.vehicleRegistry.getOrCreate(VIN, "t")
+    m.maxAmpsToDivideAmongSlaves = 32                                        # the policy has room for a car to start
+    if ble:
+        m.config["config"]["teslaControlPath"] = "/bin/true"
+        with patch.object(TeslaBLE, "_start_dbus_session"), patch.object(TeslaBLE, "_cleanup_stale_pipe"): b = TeslaBLE(m)
+        b.isDockerCached = False
+        for p in b.providers(): m.providerOrder.register(p)
+    if here:
+        v.observe("pluggedIn", True, "Gen3TWC")
+        if battery:
+            v.observe("batteryLevel", battery, "TeslaMateVehicle")
+    return m, r, v, c
+
+
+def leave(v):                                                                # unplugged after the plug-in: a restore applies
+    v.observe("pluggedIn", False, "Gen3TWC", at=v.markAt("plugIn") + 1)
+
+
+def ble(*outs): return ScriptedProvider("TeslaBLE", 2, True, list(outs))
+
+
+def fleet(*outs): return ScriptedProvider("FleetAPI", 5, False, list(outs), tier=C.FLEET_COMMAND)
+
+
+def cmds(p): return [x[0] for x in p.calls if x[0] != "wake"]
+
+
+def names(p): return [x[0] for x in p.calls]
+
+
+def prov(m, name): return m.providerOrder.provider(name)
+
+
+def ha(*outs):
+    # As the real provider: billed, and no wake of its own
+    from tests.unit.reconcile_helpers import COMMAND_CAPS
+    caps = {k: d for k, d in COMMAND_CAPS.items() if k != C.WAKE}
+    return ScriptedProvider("HomeAssistant", 6, False, list(outs), caps=caps, tier=C.HA_BILLED)
+
+
+def point(m, v, mode, car=True):
+    m.settings["chargeRateControl"] = str(mode); s = m.getSlaveTWCs()[0]; s.currentVIN = VIN; v.observe("twcVin", "8244", "TWC")
+    (pt,) = groupEndpoints(m, [s] + ([VehicleEndpoint(v, m.providerOrder, m)] if car else [])); return pt, s

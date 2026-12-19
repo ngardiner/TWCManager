@@ -10,8 +10,8 @@ import time
 import pytest
 
 from TWCManager.Vehicle import Presence as P
-from tests.unit.gen2_helpers import drive
-from tests.unit.test_limit_reconciler import VIN, setup
+from tests.unit.gen2_helpers import VIN, beats
+from tests.unit.reconcile_helpers import setup
 
 
 @pytest.fixture
@@ -20,13 +20,6 @@ def rig(monkeypatch):
     monkeypatch.setattr(time, "time", c)
     s = m.getSlaveTWCs()[0]
     return m, v, c, s
-
-
-def beats(m, s, c, seconds, state, maxA, actual=0.0, step=10):
-    # One heartbeat per step, the first one step from now
-    for _ in range(int(seconds / step)):
-        c.t += step
-        drive(m, s, actual, state=state, amps_max=maxA)
 
 
 def named(m, v, c, s):

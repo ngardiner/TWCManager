@@ -1,19 +1,10 @@
-from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 from TWCManager.Control.HTTPControl import vehicleLocalMgmt
 from TWCManager.Control.Views import pageFingerprint
-from tests.unit.test_vehicles_page import env, master, spending, VIN
-
-
-def render(m, vin=VIN):
-    return (
-        env(m)
-        .get_template("vehicleDetail.html.j2")
-        .render(master=m, url=SimpleNamespace(path=f"/vehicleDetail/{vin}"))
-    )
+from tests.unit.web_helpers import master, spending, VIN, renderDetail as render
 
 
 def withBLE(m):

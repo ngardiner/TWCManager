@@ -6,7 +6,6 @@ TLS 1.3 session); every other token keeps the Fleet refresh.
 
 import json
 import ssl
-import time
 from unittest.mock import Mock, patch
 from urllib.parse import urlsplit
 
@@ -18,55 +17,17 @@ from tests.unit.teslatokens import (
     FLEET_REFRESH_URL,
     OWNER_API_URL,
     fleet_token,
-    make_jwt,
     new_api,
     owner_token,
 )
-
-OWNER_ISSUER = "https://auth.tesla.com/oauth2/v3"
-OPAQUE_REFRESH = "NA_0123456789abcdef0123456789abcdef"
-
-
-def owner_refresh_token(**extra):
-    """An Owner API refresh token as TeslaMate holds it: a JWT issued by
-    auth.tesla.com/oauth2/v3 with the token endpoint as aud, ~90 days."""
-    claims = {
-        "iss": OWNER_ISSUER,
-        "aud": "https://auth.tesla.com/oauth2/v3/token",
-        "exp": int(time.time() + 90 * 24 * 60 * 60),
-    }
-    claims.update(extra)
-    return make_jwt(**claims)
-
-
-def token_response(access):
-    return {
-        "access_token": access,
-        "refresh_token": owner_refresh_token(),
-        "expires_in": 28800,
-    }
-
-
-def sync_on(api):
-    """Register a TeslaMate stand-in with syncTokens on, which is what makes
-    FakeMaster.tokenSyncEnabled() (like TWCMaster's) return True."""
-
-    class TeslaMateStandIn:
-        syncTokens = True
-
-    api.master.modules["TeslaMateVehicle"] = TeslaMateStandIn()
-
-
-def save_settings(api, fields):
-    """Post fields to the Settings page handler; returns the request."""
-    from TWCManager.Control.HTTPControl import CreateHTTPHandlerClass
-
-    handler = CreateHTTPHandlerClass(api.master)
-    request = Mock()
-    request.fields = fields
-    request.getFieldValue = fields.get
-    handler.process_save_settings(request)
-    return request
+from tests.unit.teslaapi_helpers import (
+    OPAQUE_REFRESH,
+    OWNER_ISSUER,
+    owner_refresh_token,
+    save_settings,
+    sync_on,
+    token_response,
+)
 
 
 def render_login_page(result, carapi=None):
@@ -418,7 +379,7 @@ class TestRejectedPasteKeepsTokens:
     PASTED = "NA_justthecode123"
 
     def working_api(self, tmp_path):
-        from tests.unit.test_teslamate_token_sync import master_with_settings
+        from tests.unit.teslamate_helpers import master_with_settings
 
         master, api, _ = master_with_settings(tmp_path, {})
         api.storeToken(fleet_token(), self.GOOD_REFRESH)
@@ -643,7 +604,7 @@ class TestRefreshNeverSent:
     def test_cleared_tokens_save_and_reload_cleared(self, requests_mock, tmp_path):
         # The 401 queues saveSettings; what it saves must load back as "no
         # token", not as the old token or its type.
-        from tests.unit.test_teslamate_token_sync import master_with_settings
+        from tests.unit.teslamate_helpers import master_with_settings
 
         requests_mock.post(AUTH_TOKEN_URL, status_code=401, json={})
         refresh = requests_mock.post(FLEET_REFRESH_URL, json={})

@@ -11,7 +11,7 @@ from TWCManager.Vehicle.Providers.Suppressions import Suppressions
 from TWCManager.Vehicle.Providers.TeslaBLEProvider import TeslaBLEProvider
 from TWCManager.Vehicle.Reconcile import Outcome as O
 from tests.unit.teslatokens import fleet_token, owner_token
-from tests.unit.test_teslaapi_registry import VIN, api_with_registry
+from tests.unit.teslaapi_helpers import VIN, api_with_registry
 
 def master(settings=None):
     m = Mock(); m.settings = dict(settings or {}); m.config = {}

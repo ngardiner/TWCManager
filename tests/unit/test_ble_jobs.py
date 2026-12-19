@@ -8,9 +8,9 @@ from unittest.mock import Mock
 from TWCManager.Vehicle.Reconcile import Outcome as O
 from TWCManager.Vehicle.Reconcile.Desired import CHARGE_LIMIT
 from TWCManager.Vehicle.Reconcile.Reconciler import VehicleReconciler
-from tests.unit.reconcile_helpers import ScriptedProvider, entries, runPending
-from tests.unit.test_limit_reconciler import VIN, setup
-from tests.unit.test_teslable_pairing_status import VIN as BVIN, scanner
+from tests.unit.reconcile_helpers import ScriptedProvider, entries, runPending, setup
+from tests.unit.gen2_helpers import VIN
+from tests.unit.ble_helpers import VIN as BVIN, scanner
 
 
 class SlowBle(ScriptedProvider):

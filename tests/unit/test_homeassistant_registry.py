@@ -3,29 +3,9 @@ from unittest.mock import Mock, patch
 from TWCManager.Vehicle.HomeAssistant import HomeAssistant, HaVehicle
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
 from tests.unit.vehicle_helpers import commands
+from tests.unit.provider_helpers import make_ha
 
 VIN = "5YJ3E1EA1KF000001"
-
-
-def make_ha(enabled=True):
-    reg = VehicleRegistry({})
-    master = Mock()
-    master.vehicleRegistry = reg
-    master.config = {
-        "config": {},
-        "vehicle": {
-            "HomeAssistant": {
-                "enabled": enabled,
-                "url": "http://ha",
-                "longLivedToken": "x" * 40,
-            }
-        },
-    }
-    with patch("TWCManager.Vehicle.HomeAssistant.requests.Session") as S:
-        S.return_value.get.return_value = Mock(raise_for_status=Mock())
-        with patch.object(HomeAssistant, "_discover_vehicles"):
-            ha = HomeAssistant(master)
-    return ha, reg
 
 
 def test_discovered_vehicle_is_attached_and_claimed():

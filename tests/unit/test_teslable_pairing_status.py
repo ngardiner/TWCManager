@@ -4,37 +4,17 @@ import threading
 import time
 import pytest
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
-from TWCManager.Vehicle.Reconcile.Reconciler import VehicleReconciler
 from TWCManager.Vehicle.Reconcile.Run import entryKey
 from TWCManager.Vehicle.TeslaBLE import TeslaBLE
 from tests.unit.reconcile_helpers import entries, runPending
 from tests.unit.vehicle_helpers import commands
+from tests.unit.ble_helpers import VIN, make, scanner
 
-VIN = "5YJ3E1EA1KF000001"
 # What tesla-control prints once the car has taken an add-key request
 SENT = (
     b"Sent add-key request to %s. Confirm by tapping NFC card on center console.\n"
     % VIN.encode()
 )
-
-
-def make():
-    reg = VehicleRegistry({})
-    master = Mock()
-    master.vehicleRegistry = reg
-    master.settings = {"Vehicles": {VIN: {"privKey": "x"}}}
-    master.settingsLock = threading.RLock()
-    master.config = {
-        "config": {"teslaControlPath": "/bin/true"},
-        "vehicle": {"teslaBLE": {"enabled": True}},
-    }
-    with patch.object(TeslaBLE, "_start_dbus_session"), patch.object(
-        TeslaBLE, "_cleanup_stale_pipe"
-    ):
-        ble = TeslaBLE(master)
-    ble.sendPrivateKey = Mock(return_value=True)
-    ble._ensure_pipe_closed = Mock()
-    return ble, reg, master
 
 
 def test_pairing_then_proof_makes_paired_and_managed():
@@ -538,16 +518,6 @@ def test_pairing_failure_keeps_an_unproven_claim():
 
 
 # Task 17: range scan and page labels
-
-
-def scanner(**kw):
-    ble, reg, master = make()
-    ble.isDockerCached = False
-    # A BLE worker that runs only when a test drains or starts it
-    master.reconciler = VehicleReconciler(master)
-    # The readiness check found a powered adapter
-    ble._scanBlocked, ble._scanCheckAt = None, time.time()
-    return ble, reg, master
 
 
 def test_local_name_matches_tesla_control():

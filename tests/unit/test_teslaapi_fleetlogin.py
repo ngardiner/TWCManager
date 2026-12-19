@@ -14,37 +14,15 @@ import pytest
 from unittest.mock import Mock
 
 from tests.unit.teslatokens import fleet_token, owner_token
+from tests.unit.teslaapi_helpers import (
+    ACCESS,
+    PKCE_TOKEN_URL,
+    REDIRECT,
+    TOKENS,
+    login_api as new_api,
+)
 
-PKCE_TOKEN_URL = "https://auth.tesla.com/oauth2/v3/token"
 CONF_TOKEN_URL = "https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token"
-REDIRECT = "https://twc.example.com/teslaAccount/callback"
-ACCESS = fleet_token()
-TOKENS = {"access_token": ACCESS, "refresh_token": "R", "expires_in": 28800}
-
-
-def make_master(**config_overrides):
-    """Mock master whose .config carries the FleetAPI login settings.
-
-    Defaults to the PKCE flow (no client secret); pass teslaApiClientSecret to
-    exercise the confidential flow.
-    """
-    cfg = {
-        "teslaApiClientID": "my-client-id",
-        "teslaApiRedirectUri": REDIRECT,
-    }
-    cfg.update(config_overrides)
-
-    master = Mock()
-    master.config = {"config": cfg, "vehicle": {"teslaAPI": {"enabled": True}}}
-    # tokenSyncEnabled() must be falsey or storeToken refuses the token
-    master.tokenSyncEnabled.return_value = False
-    return master
-
-
-def new_api(**config_overrides):
-    from TWCManager.Vehicle.TeslaAPI import TeslaAPI
-
-    return TeslaAPI(make_master(**config_overrides))
 
 
 @pytest.fixture

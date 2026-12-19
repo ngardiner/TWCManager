@@ -6,7 +6,7 @@ import pytest
 from TWCManager.Vehicle.Providers import Capability as C
 from TWCManager.Vehicle.Providers.Order import ProviderOrder
 from TWCManager.Vehicle.Reconcile import Outcome as O
-from tests.unit.test_teslable_pairing_status import make, VIN
+from tests.unit.ble_helpers import make, VIN
 
 
 def test_provider_is_ready_for_claimed_vins():

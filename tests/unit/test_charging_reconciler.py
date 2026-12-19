@@ -13,11 +13,23 @@ from TWCManager.Vehicle.Reconcile import Outcome as O
 from TWCManager.Vehicle.Reconcile.Desired import AMPS, CHARGE_LIMIT, CHARGING
 from TWCManager.Vehicle.Reconcile.Reconciler import LIMIT_THEN_START_GAP, PAID_AFTER, PROBE_AFTER, RETRY
 from TWCManager.Vehicle import Presence
-from tests.unit.gen2_helpers import drive
+from tests.unit.gen2_helpers import drive, VIN
 from TWCManager.VehicleCommandQueue import VehicleCommandQueue
-from tests.unit.reconcile_helpers import AWAY, HOME, ScriptedProvider, entries, inline, placeAt
+from tests.unit.reconcile_helpers import (
+    AWAY,
+    HOME,
+    ScriptedProvider,
+    entries,
+    inline,
+    placeAt,
+    ble,
+    cmds,
+    fleet,
+    prov,
+    setup,
+    COMMAND_CAPS,
+)
 from tests.unit.teslatokens import fleet_token, new_api
-from tests.unit.test_limit_reconciler import VIN, ble, cmds, fleet, prov, setup
 
 def onTwc(m, v):
     v.observe("twcVin", "8244", "TWC"); s = slave(m); s.currentVIN = VIN; return s
@@ -130,7 +142,7 @@ def test_non_tesla_car_on_a_twc_gets_the_disruptive_stop_at_once():
     anon.observe("actualCurrent", 12.0, "Gen2TWC"); m.stopCarsCharging(anon.key); assert r.pass_() == 1 and [x[:2] for x in m._outbox] == [b"\xfc\xb2"]
 
 def test_gen3_multi_unit_stop_uses_the_car_not_the_bus():
-    from tests.unit.test_gen3twc_provider import make as make_gen3, vitals
+    from tests.unit.gen3_helpers import make as make_gen3, vitals
     m, r, v, c = setup(ble(O.Outcome(O.DONE))); g, ctl, gp = make_gen3(("10.0.0.1", "10.0.0.2")); gp.master = m; m.providerOrder.register(gp)
     a, b = ctl.devices(); vitals(a, True); vitals(b, True); car = m.vehicleRegistry.getOrCreate(VIN, "t"); car.observe("pluggedIn", True, "TeslaMateVehicle")
     gp.unitFor = lambda vehicle: a if vehicle.vin == VIN else None; gp.limitations = lambda vehicle: frozenset({C.NO_INDIVIDUAL_STOP})
@@ -406,7 +418,6 @@ def test_a_stale_charging_reading_on_a_car_now_asleep_sends_no_stop(requests_moc
 # Carried from the 12a re-review 2 (extra N1 test)
 
 import pytest
-from tests.unit.reconcile_helpers import COMMAND_CAPS
 
 @pytest.mark.parametrize("starter", ["local BLE", "non-local without WAKE"])
 def test_a_start_that_spends_no_cloud_wake_buys_none_for_the_limit(starter):   # N1, paid counted

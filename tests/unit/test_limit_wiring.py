@@ -11,11 +11,18 @@ from TWCManager.Vehicle.Reconcile.HeldLimits import HeldLimit, HeldLimits
 from TWCManager.Vehicle.Presence import HOME as AT_HOME, NOT_HOME, PRESUMED, candidates, presence
 from TWCManager.Vehicle.Reconcile.Targets import UNDECIDED, _restoreDeparted, applyPolicyLimit, onArrival, presentVehicles, targetsFor
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
-from tests.unit.gen2_helpers import drive as heartbeat
-from tests.unit.reconcile_helpers import AWAY, HOME, bleAnswers, inline, placeAt
+from tests.unit.gen2_helpers import drive as heartbeat, make, VIN
+from tests.unit.reconcile_helpers import (
+    AWAY,
+    HOME,
+    bleAnswers,
+    inline,
+    placeAt,
+    ble,
+    prov,
+    setup,
+)
 from tests.unit.teslatokens import FLEET_NA_URL, OWNER_API_URL, FakeMaster, fleet_token, new_api, owner_token
-from tests.unit.test_gen2twc_provider import make
-from tests.unit.test_limit_reconciler import VIN, ble, prov, setup
 VIN2 = "5YJ3E1EA1KF000002"; VIN3 = "5YJ3E1EA1KF000003"; VIN4 = "5YJ3E1EA1KF000004"
 
 def cars(m):
@@ -68,7 +75,7 @@ def test_master_wires_store_and_reconciler_on_one_clock():
     assert m.policyLimit is UNDECIDED and m.reconciler.desired is m.desired
 
 def test_debug_route_submits_through_the_master_reconciler():               # ledger L35
-    from tests.unit.test_registry_callers import _handler, _post
+    from tests.unit.web_helpers import _handler, _post
     m, s = make(); m.providerOrder.register(ble(O.Outcome(O.DONE))); inline(m.reconciler)    # the master's own reconciler
     m.vehicleRegistry.getOrCreate(VIN, "t")
     request = _post(_handler(m), {"commandName": "wakeVehicle", "parameters": "{}", "vehicleVIN": VIN})

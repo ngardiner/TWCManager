@@ -477,7 +477,7 @@ def clock(monkeypatch):
 def realPolicy(policies=None, settings=None, config=None):
     # A real TWCMaster receives the amps; only its background queue is faked
     from TWCManager.Policy.Policy import Policy
-    from tests.unit.test_control_tick import pureGen2
+    from tests.unit.gen2_helpers import pureGen2
 
     m = pureGen2(feed=0, config=config, slaves=0)
     if policies is not None:

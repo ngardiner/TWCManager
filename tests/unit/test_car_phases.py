@@ -5,8 +5,8 @@ watts target asks the car for the amps that deliver it."""
 import pytest
 
 from TWCManager.Vehicle.Phases import carPhases, maskPhases
-from tests.unit.reconcile_helpers import gen2Slave
-from tests.unit.test_limit_reconciler import VIN, setup
+from tests.unit.reconcile_helpers import gen2Slave, setup
+from tests.unit.gen2_helpers import VIN
 
 
 def threePhaseTwc(m, amps=16.0):
@@ -100,7 +100,7 @@ def test_mask_keeps_the_first_live_phases(voltage, phases, expected):
 
 
 def test_a_gen3_unit_asks_a_single_phase_car_for_one_phases_amps():
-    from tests.unit.test_gen3twc_provider import VIN1, make, vitals
+    from tests.unit.gen3_helpers import VIN1, make, vitals
 
     m, ctl, p = make()
     (u,) = ctl.devices()
@@ -130,7 +130,7 @@ def gen3Vitals(unit, a, b, c, phases=3):
 
 
 def gen3():
-    from tests.unit.test_gen3twc_provider import make
+    from tests.unit.gen3_helpers import make
 
     m, ctl, p = make()
     (u,) = ctl.devices()
@@ -138,7 +138,7 @@ def gen3():
 
 
 def test_gen3_shared_target_is_balanced_in_watts_across_phase_counts():
-    from tests.unit.test_gen3twc_provider import IP1, IP2, make
+    from tests.unit.gen3_helpers import IP1, IP2, make
 
     _, ctl, _ = make((IP1, IP2))
     single, three = ctl.devices()
@@ -185,7 +185,7 @@ def test_gen3_reports_supply_voltage_when_phase_a_is_unused():
 
 
 def test_the_measured_phases_outrank_the_cars_report():
-    from tests.unit.test_gen3twc_provider import VIN1
+    from tests.unit.gen3_helpers import VIN1
 
     m, ctl, u = gen3()
     car = m.vehicleRegistry.getOrCreate(VIN1, "TeslaMateVehicle")
