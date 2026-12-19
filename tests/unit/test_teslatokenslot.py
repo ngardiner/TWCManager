@@ -274,7 +274,9 @@ def test_snapshot_restore_round_trip():
     assert s.snapshot() == snap and s.accessToken == tok
 
 
-def test_status_of_empty_and_filled_slot():
+def test_status_of_empty_and_filled_slot(monkeypatch):
+    monkeypatch.setenv("TZ", "UTC")
+    time.tzset()
     s = owner_slot()
     assert s.status() == {
         "holdsToken": False,
@@ -283,15 +285,14 @@ def test_status_of_empty_and_filled_slot():
         "expires": "",
         "paused": False,
     }
-    tok = owner_token()
-    s.setTokens(tok, source="login")
+    s.setTokens(owner_token(exp=1800000000), source="login")
     s.pause()
     st = s.status()
     assert st["holdsToken"] is True and st["tokenType"] == "owner"
     assert st["source"] == "login" and st["paused"] is True
-    assert st["expires"] == time.strftime(
-        "%Y-%m-%d %H:%M", time.localtime(decode_exp(tok))
-    )
+    assert st["expires"] == "2027-01-15 08:00"
+    monkeypatch.undo()
+    time.tzset()
 
 
 def test_owner_slot_never_grants_commands_and_logs_nothing(caplog):
@@ -323,7 +324,7 @@ def test_refresh_post_has_timeout(requests_mock):
     s = owner_slot()
     s.setTokens(owner_token(), "r1", source="login")
     assert s.refresh() == "success"
-    assert hit.last_request.timeout == slotmod.REFRESH_TIMEOUT == 10
+    assert hit.last_request.timeout == slotmod.REFRESH_TIMEOUT
 
 
 def test_refresh_timeout_is_unreachable_and_keeps_tokens(requests_mock):

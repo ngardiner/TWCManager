@@ -1,33 +1,12 @@
 import os
-import json
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import Mock, patch
 from TWCManager.EVSEController.Gen3TWCs import Gen3TWCs
 from TWCManager.Vehicle.Providers import Capability as C
 from TWCManager.Vehicle.Providers.Gen3TWCProvider import Gen3TWCProvider
 from TWCManager.Vehicle.Reconcile import Outcome as O
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
-VIN1 = "5YJ3E1EA1KF000001"; VIN2 = "5YJ3E1EA1KF000002"; IP1, IP2 = "10.0.0.1", "10.0.0.2"
+from tests.unit.gen3_helpers import Clock, IP1, IP2, VIN1, VIN2, headroom, make, vitals
 
-class Clock:
-    def __init__(self, t=1000.0): self.t = t
-    def __call__(self): return self.t
-
-def make(ips=(IP1,), clock=None):
-    m = Mock(); m.vehicleRegistry = VehicleRegistry({}, clock=clock or Clock()); m.getSlaveTWCs.return_value = []
-    m.config = {"config": {"defaultVoltage": 240}, "controller.Gen3TWCs": {"enabled": True, "devices": [{"ip": ip, "fuseAmps": 48, "phases": 1} for ip in ips]}}
-    with patch.object(Gen3TWCs, "_start_server"):
-        ctl = Gen3TWCs(m)
-    ctl.setHouseWatts = Mock(); return m, ctl, Gen3TWCProvider(ctl, m)
-
-def headroom(ctl):
-    # The first unit's headroom in amps under the published house load
-    return round(ctl.devices()[0].fuseAmps - ctl._servedLoad(), 2)
-
-def vitals(unit, connected, amps=0.0, state="charging"):
-    resp = MagicMock(); resp.__enter__.return_value.read.return_value = json.dumps(
-        {"vehicle_connected": connected, "vehicle_current_a": amps, "grid_v": 240.0, "evse_state": state}).encode()
-    with patch("urllib.request.urlopen", return_value=resp):
-        return unit.refreshVitals()
 
 def test_properties_never_fetch_and_a_stale_cache_queues_one_background_task():   # G5
     m, ctl, p = make(); (u,) = ctl.devices()

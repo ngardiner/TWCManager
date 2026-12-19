@@ -14,8 +14,8 @@ from TWCManager.Vehicle.Reconcile.Desired import CHARGE_LIMIT
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
 from TWCManager.Vehicle.TeslaAPI import _PAID_PATH
 from tests.unit.teslatokens import fleet_token, new_api, owner_token
-from tests.unit.test_limit_reconciler import ble, setup
-from tests.unit.test_gen2twc_provider import VIN
+from tests.unit.reconcile_helpers import ble, setup
+from tests.unit.gen2_helpers import VIN
 
 FLEET = "https://fleet-api.prd.na.vn.cloud.tesla.com/api/1/"
 

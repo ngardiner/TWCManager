@@ -241,9 +241,3 @@ def test_policy_page_escapes_names_and_marks_categories(policy_mod, policy_page)
     assert "Emergency Extension Point (no policies)" in html
     policy_mod.charge_policy = [custom]
     assert "(Custom)" in policy_page()
-
-
-def test_do_get_policy_is_gone():
-    from TWCManager.Control.HTTPControl import CreateHTTPHandlerClass
-
-    assert not hasattr(CreateHTTPHandlerClass(Mock()), "do_get_policy")

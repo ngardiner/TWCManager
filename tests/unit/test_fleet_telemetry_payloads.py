@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from tests.unit.test_telemetry_registry import make
+from tests.unit.telemetry_helpers import make
 from TWCManager.Vehicle.FleetTelemetryMQTT import FleetTelemetryMQTT
 
 VIN = "5YJ3E1EA1KF000001"

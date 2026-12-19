@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from tests.unit.test_settings_lock import make
+from tests.unit.settings_helpers import make
 
 
 @pytest.mark.parametrize(

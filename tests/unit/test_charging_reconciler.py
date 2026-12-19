@@ -13,10 +13,23 @@ from TWCManager.Vehicle.Reconcile import Outcome as O
 from TWCManager.Vehicle.Reconcile.Desired import AMPS, CHARGE_LIMIT, CHARGING
 from TWCManager.Vehicle.Reconcile.Reconciler import LIMIT_THEN_START_GAP, PAID_AFTER, PROBE_AFTER, RETRY
 from TWCManager.Vehicle import Presence
-from tests.unit.gen2_helpers import drive
-from tests.unit.reconcile_helpers import AWAY, HOME, ScriptedProvider, placeAt
+from tests.unit.gen2_helpers import drive, VIN
+from TWCManager.VehicleCommandQueue import VehicleCommandQueue
+from tests.unit.reconcile_helpers import (
+    AWAY,
+    HOME,
+    ScriptedProvider,
+    entries,
+    inline,
+    placeAt,
+    ble,
+    cmds,
+    fleet,
+    prov,
+    setup,
+    COMMAND_CAPS,
+)
 from tests.unit.teslatokens import fleet_token, new_api
-from tests.unit.test_limit_reconciler import VIN, ble, cmds, fleet, prov, setup
 
 def onTwc(m, v):
     v.observe("twcVin", "8244", "TWC"); s = slave(m); s.currentVIN = VIN; return s
@@ -129,7 +142,7 @@ def test_non_tesla_car_on_a_twc_gets_the_disruptive_stop_at_once():
     anon.observe("actualCurrent", 12.0, "Gen2TWC"); m.stopCarsCharging(anon.key); assert r.pass_() == 1 and [x[:2] for x in m._outbox] == [b"\xfc\xb2"]
 
 def test_gen3_multi_unit_stop_uses_the_car_not_the_bus():
-    from tests.unit.test_gen3twc_provider import make as make_gen3, vitals
+    from tests.unit.gen3_helpers import make as make_gen3, vitals
     m, r, v, c = setup(ble(O.Outcome(O.DONE))); g, ctl, gp = make_gen3(("10.0.0.1", "10.0.0.2")); gp.master = m; m.providerOrder.register(gp)
     a, b = ctl.devices(); vitals(a, True); vitals(b, True); car = m.vehicleRegistry.getOrCreate(VIN, "t"); car.observe("pluggedIn", True, "TeslaMateVehicle")
     gp.unitFor = lambda vehicle: a if vehicle.vin == VIN else None; gp.limitations = lambda vehicle: frozenset({C.NO_INDIVIDUAL_STOP})
@@ -216,8 +229,9 @@ def test_cancel_drops_a_pending_stop_only():
 
 def test_cancel_withdraws_a_queued_stop():
     m, r, v, c = setup(fleet(O.Outcome(O.DONE))); onTwc(m, v); v.observe("chargingState", "Charging", "FleetAPI")
-    r.cancel = Mock(return_value=1); m.stopCarsCharging(VIN); assert m.cancelStopCarsCharging(VIN) == 1
-    r.cancel.assert_called_once_with(VIN)
+    inline(r, kind=VehicleCommandQueue)                                         # a busy worker: the stop waits in the queue
+    m.stopCarsCharging(VIN); r.pass_(); assert [a.capability for a in entries(r.cloud)] == [C.STOP_CHARGING]
+    assert m.cancelStopCarsCharging(VIN) == 1 and entries(r.cloud) == []
 
 def test_fleet_only_car_with_a_pending_schedule_gets_no_start_or_wake(requests_mock):   # pre-flight H3, paid counted
     m, r, v, c, api = fleetOnTwc(requests_mock)
@@ -404,7 +418,6 @@ def test_a_stale_charging_reading_on_a_car_now_asleep_sends_no_stop(requests_moc
 # Carried from the 12a re-review 2 (extra N1 test)
 
 import pytest
-from tests.unit.reconcile_helpers import COMMAND_CAPS
 
 @pytest.mark.parametrize("starter", ["local BLE", "non-local without WAKE"])
 def test_a_start_that_spends_no_cloud_wake_buys_none_for_the_limit(starter):   # N1, paid counted
@@ -508,22 +521,23 @@ def test_draw_stop_marks_the_current_falling():
     v.observe("actualCurrent", 0.0, "Gen3TWC", at=30.0); assert v.markAt("drawStop") == 20.0
     v.observe("actualCurrent", 6.0, "Gen2TWC", at=40.0); v.observe("actualCurrent", 0.0, "Gen2TWC", at=50.0); assert v.markAt("drawStop") == 50.0
 
-def test_pre_read_after_a_draw_stop_waits_for_the_snapshot():
-    m, r, v, c = setup(ble(O.Outcome(O.DONE))); t0 = 1000.0
-    read = preReadSince(m, r, v, c, 30.0, markAt=t0)
-    assert read.call_args.kwargs["since"] == t0
+# (mark, aspect, seconds from the mark to the attempt) -> the pre-read's
+# since: an event just before an attempt makes the read wait for a snapshot
+# taken after it; an old one, no event, or the charge limit does not
+CUTOFFS = [
+    ("drawStop", CHARGING, 2.0, 1000.0),
+    ("drawStop", CHARGING, 61.0, None),
+    ("drawStop", CHARGE_LIMIT, 2.0, None),
+    ("unplug", CHARGE_LIMIT, 2.0, None),
+]
 
-def test_pre_read_without_a_recent_event_has_no_event_cutoff():
-    m, r, v, c = setup(ble(O.Outcome(O.DONE)))
-    read = preReadSince(m, r, v, c, 30.0, markAt=1000.0, dt=61.0)
-    assert read.call_args.kwargs["since"] is None and read.call_args.args[1] == 30.0
-    assert preReadSince(m, r, v, c, 30.0).call_args.kwargs["since"] is None
 
-def test_charge_limit_pre_read_ignores_the_events():
+@pytest.mark.parametrize("mark, aspect, dt, since", CUTOFFS)
+def test_pre_read_event_cutoff(mark, aspect, dt, since):
     m, r, v, c = setup(ble(O.Outcome(O.DONE)))
-    for mark in ("drawStop", "unplug"):
-        read = preReadSince(m, r, v, c, 30.0, markAt=1000.0, mark=mark, aspect=CHARGE_LIMIT, cap=C.SET_CHARGE_LIMIT, value=80)
-        assert read.call_args.kwargs["since"] is None
+    cap, value = (C.START_CHARGING, True) if aspect == CHARGING else (C.SET_CHARGE_LIMIT, 80)
+    read = preReadSince(m, r, v, c, 30.0, markAt=1000.0 if mark else None, mark=mark, dt=dt, aspect=aspect, cap=cap, value=value)
+    assert read.call_args.kwargs["since"] == since and read.call_args.args[1] == 30.0
 
 def test_amps_attempt_still_reads_nothing():
     m, r, v, c = setup(ble(O.Outcome(O.DONE))); r.desired.set(VIN, AMPS, 12, "policy")

@@ -8,14 +8,41 @@ from TWCManager.Vehicle import Presence as P
 from TWCManager.Vehicle.Reconcile.Desired import CHARGE_LIMIT
 from TWCManager.Vehicle.Watch import (
     AWAY_ASLEEP, DEFAULTS, HOME_ASLEEP, HOME_AWAKE, HOME_CHARGING, UNKNOWN, Watch, notWatched, settingsOf, situation)
-from TWCManager.Vehicle.WatchBudget import EVENT, WatchBudget
+from TWCManager.Vehicle.WatchBudget import EVENT
 from TWCManager.VehicleCommandQueue import VehicleCommandQueue
 from tests.unit.reconcile_helpers import (
-    AWAY, HOME, attachFleet, attachOwner, bleAnswers, bleReads, bleScans, entries, gen2Slave, inline, listApi, liveFeed, placeAt,
-    runPending)
-from tests.unit.test_command_path_parity import FLEET, OWNER, FleetCar, counts, paid
-from tests.unit.test_limit_reconciler import VIN, setup
-from tests.unit.test_presence import VIN2, VIN3, VIN4
+    AWAY,
+    HOME,
+    attachFleet,
+    attachOwner,
+    bleAnswers,
+    bleReads,
+    bleScans,
+    entries,
+    gen2Slave,
+    inline,
+    listApi,
+    liveFeed,
+    placeAt,
+    runPending,
+    setup,
+)
+from tests.unit.command_helpers import FLEET, OWNER, FleetCar, counts, paid
+from tests.unit.gen2_helpers import VIN
+from tests.unit.presence_helpers import VIN2, VIN3, VIN4
+from tests.unit.watch_helpers import (
+    apiOnly,
+    batteryPolicy,
+    chargingFleetCar,
+    later,
+    namedFleetCar,
+    noScan,
+    northOfHome,
+    passes,
+    readsAt,
+    rise,
+    twcNames,
+)
 
 
 def test_a_twc_named_car_and_a_feed_covered_car_are_not_watched():
@@ -109,33 +136,6 @@ def test_settings_overlay_the_defaults():
     s = settingsOf(m.config)
     assert s["homeAsleepSecs"] == 600 and s["awayAsleepSecs"] == DEFAULTS["awayAsleepSecs"]
 
-def later(m, v, c, secs):
-    # The cloud read dedupe runs on real time: age it with the test clock
-    c.t += secs; car = v.attachment("TeslaAPI"); car.statusDeferral -= secs
-
-def batteryPolicy(m):
-    # A policy condition reading the Tesla API cars' battery level
-    entry = dict(name="Low", match=["modules.TeslaAPI.minBatteryLevelAtHome"], condition=["lt"], value=[50])
-    m.config["policy"] = {"override": [entry]}; policy, find = Policy(m), m.getModuleByName
-    m.getModuleByName = lambda name: policy if name == "Policy" else find(name)
-
-def chargingFleetCar(requests_mock, m, v, battery=True, **kw):
-    car = FleetCar(requests_mock, state="online", charging="Charging", at=HOME, **kw); attachFleet(m, v, car)
-    placeAt(m, v, HOME)
-    if battery: batteryPolicy(m)
-    # Frozen: no refill, so the routine floor is reached on schedule
-    m.watchBudget = WatchBudget(3.0, clock=lambda: 1000.0)
-    return car
-
-def namedFleetCar(requests_mock, m, v, **kw):
-    # Charging on a TWC that names it: the cloud read is paid, as only a
-    # Fleet-only car's charge is polled for free instead
-    car = chargingFleetCar(requests_mock, m, v, **kw); twcNames(m, v)
-    v.observe("actualCurrent", 24, "Gen2TWC", seen=False)
-    return car
-
-def twcNames(m, v):
-    m.vehicleRegistry.observeTwcVin("8244", VIN); gen2Slave(m, "8244", state=0x03); v.observe("pluggedIn", True, "Gen2TWC")
 
 def test_arrival_by_twc_plug_in_reads_the_battery_once():
     m, r, v, c = setup(here=False, ble=True); w = Watch(m, clock=c); reads = bleReads(m, soc=18)
@@ -309,8 +309,6 @@ def awayFleetCar(requests_mock, m, v):
     v.observe("lat", AWAY[0], "FleetAPI"); v.observe("lon", AWAY[1], "FleetAPI")
     return car
 
-def passes(m, v, c, w, r, n, secs=300):
-    for _ in range(n): later(m, v, c, secs); w.pass_(); runPending(r.cloud); runPending(r.ble)
 
 def test_a_car_ble_lost_away_is_scanned_for_not_pinged():
     m, r, v, c = setup(here=False, ble=True); awayLong(m, v, c); v.observe("state", "online", "TeslaBLE")
@@ -347,10 +345,6 @@ def test_one_scan_answers_for_every_car_due_one():
     assert scans.count == 1 and scans.asked == [{VIN, VIN2}]
     c.t += 60; w.pass_(); runPending(r.ble); assert scans.count == 1         # both settled
 
-def northOfHome(m, v, km, at):
-    # A fix km due north of home, made at at
-    m.settings.update(homeLat=HOME[0], homeLon=HOME[1])
-    v.observe("lat", HOME[0] + km / (P._FT_PER_DEGREE / 3280.84), "TeslaMateVehicle", at=at); v.observe("lon", HOME[1], "TeslaMateVehicle", at=at)
 
 def test_nothing_runs_for_an_away_car_before_it_could_be_back():
     m, r, v, c = setup(here=False, ble=True); v.observe("state", "online", "TeslaBLE"); start = c.t
@@ -401,8 +395,6 @@ def test_status_shows_the_scan_a_lost_car_with_no_cloud_is_listened_for_by():
     c.t += 150; w.pass_(); runPending(r.ble); s = w.status(v)
     assert s["watched"] and s["via"] == "scan" and s["lastAt"] == c.t and s["nextAt"] == c.t + DEFAULTS["scanAwaySecs"]
 
-def noScan(m):
-    m.providerOrder.provider("TeslaBLE").module.canScan = lambda: False
 
 def test_where_no_scan_can_run_two_misses_at_home_lose_nothing():
     m, r, v, c = setup(here=False, ble=True); placeAt(m, v, HOME); v.observe("state", "online", "TeslaBLE")
@@ -544,17 +536,6 @@ def test_the_pre_command_ping_trusts_a_watch_ping_inside_its_cadence():
 
 # A car only the Tesla API can see: no TeslaBLE module loaded
 
-def apiOnly(requests_mock, state="online", at=HOME):
-    m, r, v, c = setup(here=False); car = FleetCar(requests_mock, state=state, at=at); attachFleet(m, v, car)
-    return m, r, v, c, car
-
-def readsAt(requests_mock, m, v, c, w, r, until, secs=60):
-    # The times of the paid reads made, one pass each secs, to until
-    out, start = [], c.t
-    while c.t < until:
-        n = paid(requests_mock)[0]; later(m, v, c, secs); w.pass_(); runPending(r.cloud)
-        out += [c.t - start] * (paid(requests_mock)[0] - n)
-    return out
 
 def test_an_api_only_car_is_read_on_its_wake_at_home(requests_mock):
     m, r, v, c, car = apiOnly(requests_mock, state="asleep"); m.config["watch"] = {"homeAsleepSecs": 300}
@@ -636,9 +617,6 @@ def test_a_lost_car_in_a_ble_install_gets_no_cloud_status_checks(requests_mock):
     for _ in range(40): later(m, v, c, 150); w.pass_(); runPending(r.ble); runPending(r.cloud)
     assert scans.count > 1 and requests_mock.request_history == []
 
-def rise(m, w, c, before, after):
-    # A step held for the next sample, 30 s on
-    m.setConsumption("t", before); w.loadSample(); m.setConsumption("t", after); w.loadSample(); c.t += 30; w.loadSample()
 
 def test_a_rise_reads_an_api_only_car_away_once_it_could_be_back(requests_mock):
     # Home and plugging in, but its last fix was on the road: only a fix says it is back

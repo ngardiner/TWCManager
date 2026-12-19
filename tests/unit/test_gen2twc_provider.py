@@ -2,31 +2,11 @@ from unittest.mock import Mock
 
 import pytest
 
-from TWCManager.TWCMaster import TWCMaster
 from TWCManager.Vehicle.Providers import Capability as C
 from TWCManager.Vehicle.Providers.Gen2TWCProvider import Gen2TWCProvider
 from TWCManager.Vehicle.Reconcile import Outcome as O
 from TWCManager.Vehicle.Reconcile.Desired import CHARGING
-
-VIN = "5YJ3E1EA1KF000001"
-CONFIG = {
-    "config": {
-        "debugOutputToFile": False,
-        "subtractChargerLoad": False,
-        "treatGenerationAsGridDelivery": False,
-        "wiringMaxAmpsAllTWCs": 80,
-        "wiringMaxAmpsPerTWC": 32,
-        "maxAmpsAllowedFromGrid": None,
-        "minAmpsPerTWC": 6,
-    }
-}
-
-
-def make(config=CONFIG):
-    m = TWCMaster(b"\x77\x77", config)  # bytes, as the launcher passes it
-    m.getModuleByName = Mock(return_value=None)
-    s = m.newSlave(b"\x82\x44", 80)  # slaveTWCs is keyed by bytes
-    return m, s
+from tests.unit.gen2_helpers import CONFIG, VIN, make
 
 
 def withMinAmpsPerTWC(amps):

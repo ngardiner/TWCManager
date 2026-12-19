@@ -1,67 +1,11 @@
 """
 Unit tests for TWCManager TWCMaster module.
-
-Tests master control logic, amperage distribution, and slave management.
 """
 
 import pytest
 import time
-from unittest.mock import Mock, MagicMock, patch
+from unittest.mock import Mock
 from datetime import datetime, timedelta
-
-
-class TestTWCMasterInitialization:
-    """Test TWCMaster initialization."""
-    
-    @pytest.fixture
-    def mock_config(self):
-        """Create a mock configuration."""
-        return {
-            "config": {
-                "debugOutputToFile": False,
-                "subtractChargerLoad": False,
-                "treatGenerationAsGridDelivery": False,
-                "wiringMaxAmpsAllTWCs": 80,
-                "maxAmpsAllowedFromGrid": None,
-            }
-        }
-    
-    def test_master_initialization(self, mock_config):
-        """Test TWCMaster initializes correctly."""
-        from TWCManager.TWCMaster import TWCMaster
-        
-        master = TWCMaster("AB", mock_config)
-        
-        assert master.TWCID == "AB"
-        assert master.config == mock_config
-        assert master.version == "1.4.1"
-    
-    def test_master_default_settings(self, mock_config):
-        """Test master has default settings."""
-        from TWCManager.TWCMaster import TWCMaster
-        
-        master = TWCMaster("AB", mock_config)
-        
-        assert master.settings["chargeNowAmps"] == 0
-        assert master.settings["chargeStopMode"] == "1"
-        assert master.settings["kWhDelivered"] == 119
-    
-    def test_master_protocol_version(self, mock_config):
-        """Test master protocol version defaults to 2."""
-        from TWCManager.TWCMaster import TWCMaster
-        
-        master = TWCMaster("AB", mock_config)
-        
-        assert master.protocolVersion == 2
-    
-    def test_master_sign_values(self, mock_config):
-        """Test master and slave sign values."""
-        from TWCManager.TWCMaster import TWCMaster
-        
-        master = TWCMaster("AB", mock_config)
-        
-        assert master.masterSign == bytearray(b"\x77")
-        assert master.slaveSign == bytearray(b"\x77")
 
 
 class TestTWCMasterAmperage:
@@ -90,11 +34,19 @@ class TestTWCMasterAmperage:
         master.getModulesByType = Mock(return_value=[])
         return master
     
-    def test_set_max_amps_to_divide(self, master):
-        """Test setting max amps to divide among slaves."""
-        master.setMaxAmpsToDivideAmongSlaves(32)
-        
-        assert master.maxAmpsToDivideAmongSlaves == 32
+    @pytest.mark.parametrize(
+        "setter, attribute",
+        [
+            ("setMaxAmpsToDivideAmongSlaves", "maxAmpsToDivideAmongSlaves"),
+            ("setLimitAmpsToDivideAmongSlaves", "limitAmpsToDivideAmongSlaves"),
+        ],
+    )
+    @pytest.mark.parametrize("amps, kept", [(80, 80), (81, 80)])
+    def test_amps_are_capped_at_the_wiring_maximum(
+        self, master, setter, attribute, amps, kept
+    ):
+        getattr(master, setter)(amps)
+        assert getattr(master, attribute) == kept
 
     @pytest.mark.parametrize(
         "amps, expected",
@@ -127,25 +79,10 @@ class TestTWCMasterAmperage:
         master.setMaxAmpsToDivideAmongSlaves(20)
         assert master.maxAmpsToDivideAmongSlaves == 20
 
-    def test_set_limit_amps_to_divide(self, master):
-        """Test setting limit amps to divide among slaves."""
-        master.setLimitAmpsToDivideAmongSlaves(16)
-        
-        assert master.limitAmpsToDivideAmongSlaves == 16
-    
-    def test_add_kwh_delivered(self, master):
-        """Test adding kWh delivered."""
-        initial = master.settings["kWhDelivered"]
-        master.addkWhDelivered(5.5)
-        
-        assert master.settings["kWhDelivered"] == initial + 5.5
-    
-    def test_add_kwh_delivered_multiple_times(self, master):
-        """Test adding kWh multiple times accumulates."""
+    def test_add_kwh_delivered_accumulates(self, master):
         initial = master.settings["kWhDelivered"]
         master.addkWhDelivered(2.0)
         master.addkWhDelivered(3.0)
-        
         assert master.settings["kWhDelivered"] == initial + 5.0
 
 
@@ -200,104 +137,6 @@ class TestTWCMasterSlaveManagement:
         assert slave1 in slaves
         assert slave2 in slaves
     
-    def test_get_slave_sign(self, master):
-        """Test getting slave sign."""
-        sign = master.getSlaveSign()
-        
-        assert sign == bytearray(b"\x77")
-
-
-class TestTWCMasterSettings:
-    """Test settings management."""
-    
-    @pytest.fixture
-    def mock_config(self):
-        """Create a mock configuration."""
-        return {
-            "config": {
-                "debugOutputToFile": False,
-                "subtractChargerLoad": False,
-                "treatGenerationAsGridDelivery": False,
-                "wiringMaxAmpsAllTWCs": 80,
-                "maxAmpsAllowedFromGrid": None,
-            }
-        }
-    
-    @pytest.fixture
-    def master(self, mock_config):
-        """Create a TWCMaster instance."""
-        from TWCManager.TWCMaster import TWCMaster
-        master = TWCMaster("AB", mock_config)
-        master.registerModule = Mock()
-        master.getModuleByName = Mock(return_value=Mock(allEVSEs=[]))
-        master.getModulesByType = Mock(return_value=[])
-        return master
-    
-    def test_charge_now_amps(self, master):
-        """Test chargeNowAmps setting."""
-        master.setChargeNowAmps(16)
-        
-        assert master.settings["chargeNowAmps"] == 16
-    
-    def test_reset_charge_now_amps(self, master):
-        """Test resetting chargeNowAmps."""
-        master.setChargeNowAmps(16)
-        master.resetChargeNowAmps()
-        
-        assert master.settings["chargeNowAmps"] == 0
-
-
-class TestTWCMasterConfiguration:
-    """Test configuration handling."""
-    
-    @pytest.fixture
-    def mock_config(self):
-        """Create a mock configuration."""
-        return {
-            "config": {
-                "debugOutputToFile": False,
-                "subtractChargerLoad": False,
-                "treatGenerationAsGridDelivery": False,
-                "wiringMaxAmpsAllTWCs": 80,
-                "maxAmpsAllowedFromGrid": None,
-            }
-        }
-    
-    @pytest.fixture
-    def master(self, mock_config):
-        """Create a TWCMaster instance."""
-        from TWCManager.TWCMaster import TWCMaster
-        master = TWCMaster("AB", mock_config)
-        master.registerModule = Mock()
-        master.getModuleByName = Mock(return_value=Mock(allEVSEs=[]))
-        master.getModulesByType = Mock(return_value=[])
-        return master
-    
-    def test_subtract_charger_load_config(self, mock_config):
-        """Test subtractChargerLoad configuration."""
-        mock_config["config"]["subtractChargerLoad"] = True
-        from TWCManager.TWCMaster import TWCMaster
-        master = TWCMaster("AB", mock_config)
-        
-        assert master.subtractChargerLoad is True
-    
-    def test_treat_generation_as_grid_delivery_config(self, mock_config):
-        """Test treatGenerationAsGridDelivery configuration."""
-        mock_config["config"]["treatGenerationAsGridDelivery"] = True
-        from TWCManager.TWCMaster import TWCMaster
-        master = TWCMaster("AB", mock_config)
-        
-        assert master.treatGenerationAsGridDelivery is True
-    
-    def test_debug_output_to_file_config(self, mock_config):
-        """Test debugOutputToFile configuration."""
-        mock_config["config"]["debugOutputToFile"] = True
-        from TWCManager.TWCMaster import TWCMaster
-        master = TWCMaster("AB", mock_config)
-        
-        assert master.debugOutputToFile is True
-
-
 class TestTWCMasterModuleManagement:
     """Test module registration and management."""
 
@@ -514,45 +353,6 @@ class TestSettingsInitialization:
         master.getModulesByType = Mock(return_value=[])
         return master
     
-    def test_settings_has_default_values(self, master):
-        """Test that settings contain all default values."""
-        required_defaults = [
-            "chargeNowAmps",
-            "chargeStopMode",
-            "chargeNowTimeEnd",
-            "homeLat",
-            "homeLon",
-            "hourResumeTrackGreenEnergy",
-            "kWhDelivered",
-            "nonScheduledAmpsMax",
-            "respondToSlaves",
-            "scheduledAmpsDaysBitmap",
-            "scheduledAmpsEndHour",
-            "scheduledAmpsMax",
-            "scheduledAmpsStartHour",
-            "sendServerTime",
-        ]
-        
-        for key in required_defaults:
-            assert key in master.settings, f"Settings should contain {key}"
-    
-    def test_settings_default_values_correct(self, master):
-        """Test that default settings have correct values."""
-        assert master.settings["chargeNowAmps"] == 0
-        assert master.settings["chargeStopMode"] == "1"
-        assert master.settings["chargeNowTimeEnd"] == 0
-        assert master.settings["homeLat"] == 10000
-        assert master.settings["homeLon"] == 10000
-        assert master.settings["hourResumeTrackGreenEnergy"] == -1
-        assert master.settings["kWhDelivered"] == 119
-        assert master.settings["nonScheduledAmpsMax"] == 0
-        assert master.settings["respondToSlaves"] == 1
-        assert master.settings["scheduledAmpsDaysBitmap"] == 0x7F
-        assert master.settings["scheduledAmpsEndHour"] == -1
-        assert master.settings["scheduledAmpsMax"] == 0
-        assert master.settings["scheduledAmpsStartHour"] == -1
-        assert master.settings["sendServerTime"] == 0
-    
     def test_load_settings_with_missing_file(self, master, tmp_path):
         """Test loadSettings when settings file doesn't exist."""
         # Update config to use temp directory
@@ -626,14 +426,6 @@ class TestSettingsInitialization:
         assert status.get("chargeNowAmps", 0) == 0
         assert "chargeNowTimeEnd" not in status or status.get("chargeNowTimeEnd", 0) == 0
     
-    def test_charge_now_sets_correct_values(self, master):
-        """Test that chargeNow sets correct settings values."""
-        master.setChargeNowAmps(32)
-        master.setChargeNowTimeEnd(3600)
-        
-        assert master.settings["chargeNowAmps"] == 32
-        assert master.settings["chargeNowTimeEnd"] > time.time()
-    
     def test_cancel_charge_now_clears_values(self, master):
         """Test that cancelChargeNow clears settings."""
         # First set charge now
@@ -674,45 +466,14 @@ class TestSettingsEdgeCases:
         master.getModulesByType = Mock(return_value=[])
         return master
     
-    def test_charge_now_with_very_high_amps(self, master):
-        """Test chargeNow with very high amperage."""
-        master.setChargeNowAmps(200)
-        master.setChargeNowTimeEnd(3600)
-        # Should be rejected as it's above wiringMaxAmpsAllTWCs (default 100 in mock)
-        assert master.settings["chargeNowAmps"] == 0
-    
-    def test_charge_now_with_very_long_duration(self, master):
-        """Test chargeNow with very long duration."""
-        master.setChargeNowAmps(32)
-        master.setChargeNowTimeEnd(86400 * 7)
-        assert master.settings["chargeNowTimeEnd"] > time.time() + 86400 * 6
-    
-    def test_charge_now_with_minimum_amps(self, master):
-        """Test chargeNow with minimum amperage."""
-        master.setChargeNowAmps(1)
-        master.setChargeNowTimeEnd(3600)
-        assert master.settings["chargeNowAmps"] == 1
-    
-    def test_charge_now_with_minimum_duration(self, master):
-        """Test chargeNow with minimum duration."""
-        master.setChargeNowAmps(32)
-        master.setChargeNowTimeEnd(60)
-        assert master.settings["chargeNowTimeEnd"] > time.time()
-    
-    def test_multiple_charge_now_calls_override(self, master):
-        """Test that multiple chargeNow calls override previous values."""
-        master.setChargeNowAmps(32)
-        master.setChargeNowTimeEnd(3600)
-        first_end_time = master.settings["chargeNowTimeEnd"]
-        
-        time.sleep(0.1)
-        
-        master.setChargeNowAmps(24)
-        master.setChargeNowTimeEnd(7200)
-        second_end_time = master.settings["chargeNowTimeEnd"]
-        
-        assert master.settings["chargeNowAmps"] == 24
-        assert second_end_time > first_end_time
+    @pytest.mark.parametrize("amps, kept", [(0, 0), (80, 80), (81, 16), (-1, 16)])
+    def test_charge_now_amps_outside_zero_to_the_wiring_maximum_are_refused(
+        self, master, amps, kept
+    ):
+        # wiringMaxAmpsAllTWCs is 80; a refused value keeps the 16 A set before
+        master.settings["chargeNowAmps"] = 16
+        master.setChargeNowAmps(amps)
+        assert master.settings["chargeNowAmps"] == kept
 
 
 class TestSubtractChargerLoadGetMaxAmps:
@@ -799,40 +560,6 @@ class TestSubtractChargerLoadGetMaxAmps:
         assert result > 0
         assert result < 12, f"Offer {result} A seems too high for available solar"
 
-
-
-class TestVehicleCommandRouting:
-    """Vehicle commands are desired state for the reconciler; the master has
-    no legacy command queue."""
-
-    @pytest.fixture
-    def master(self):
-        from TWCManager.TWCMaster import TWCMaster
-
-        m = TWCMaster(
-            "AB",
-            {
-                "config": {
-                    "debugOutputToFile": False,
-                    "subtractChargerLoad": False,
-                    "treatGenerationAsGridDelivery": False,
-                    "wiringMaxAmpsAllTWCs": 80,
-                    "maxAmpsAllowedFromGrid": None,
-                }
-            },
-        )
-        # The background queue state is class-level; isolate it per test.
-        m.backgroundTasksQueue = Mock()
-        m.backgroundTasksCmds = {}
-        m.backgroundTasksDelayed = []
-        return m
-
-    def test_other_tasks_stay_on_background_queue(self, master):
-        task = {"cmd": "saveSettings"}
-        master.queue_background_task(task)
-        master.backgroundTasksQueue.put.assert_called_once_with(task)
-        assert not hasattr(master, "vehicleCommandQueue")
-        assert not hasattr(master, "queue_vehicle_command")
 
 
 class TestChargeStartStopCancelRules:

@@ -10,12 +10,9 @@ from TWCManager.EVSEInstance.VehicleEndpoint import VehicleEndpoint
 from TWCManager.Vehicle.Reconcile import Outcome as O
 from TWCManager.Vehicle.Reconcile.Desired import AMPS
 from TWCManager.Vehicle.Reconcile.Reconciler import MIN_SEND_GAP, RETRY
-from tests.unit.gen2_helpers import drive as heartbeat, offersThenBeat
-from tests.unit.test_limit_reconciler import VIN, ble, cmds, fleet, setup
+from tests.unit.gen2_helpers import drive as heartbeat, offersThenBeat, VIN
+from tests.unit.reconcile_helpers import ble, cmds, fleet, setup, point
 
-def point(m, v, mode, car=True):
-    m.settings["chargeRateControl"] = str(mode); s = m.getSlaveTWCs()[0]; s.currentVIN = VIN; v.observe("twcVin", "8244", "TWC")
-    (pt,) = groupEndpoints(m, [s] + ([VehicleEndpoint(v, m.providerOrder, m)] if car else [])); return pt, s
 
 def prov(m, name): return m.providerOrder.provider(name)
 
@@ -214,7 +211,7 @@ def test_a_floor_rate_is_withdrawn_when_the_twc_carries_again():         # M4
 
 @pytest.mark.parametrize("fails, fleetSends", [(O.Outcome(O.ERROR, "500"), 2), (O.Outcome(O.REFUSED, "403"), 1)])
 def test_home_assistant_after_a_failed_fleet_rate_spends_from_the_same_paid_budget(fails, fleetSends):   # paid counted
-    from tests.unit.test_limit_reconciler import ha
+    from tests.unit.reconcile_helpers import ha
     m, r, v, c = setup(fleet(fails), ha(O.Outcome(O.DONE))); f, h = prov(m, "FleetAPI"), prov(m, "HomeAssistant")
     e = VehicleEndpoint(v, m.providerOrder, m)
     for _ in range(3600): e.setTargetPower(10 * 240); r.pass_(); c.t += 1

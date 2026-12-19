@@ -715,7 +715,7 @@ class TestThroughTheWalk:
     # lower-priority provider behind them
     def make(self, *signings, fleet=False):
         from tests.unit.reconcile_helpers import ScriptedProvider
-        from tests.unit.test_limit_reconciler import setup
+        from tests.unit.reconcile_helpers import setup
 
         m, r, v, c = setup(clock=False)
         api = new_api(master=m)

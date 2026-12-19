@@ -13,8 +13,8 @@ TeslaAPIEVSE.
 import pytest
 
 from TWCManager.EVSEInstance.VehicleEndpoint import VehicleEndpoint
-from tests.unit.test_provider_order import fleet
-from tests.unit.test_vehicle_endpoint import VIN1, car, master
+from tests.unit.provider_helpers import fleet
+from tests.unit.vehicle_helpers import VIN1, car, master
 
 
 def endpoint(**values):

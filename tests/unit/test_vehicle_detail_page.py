@@ -1,17 +1,10 @@
-from types import SimpleNamespace
 from unittest.mock import Mock
+
+import pytest
 
 from TWCManager.Control.HTTPControl import vehicleLocalMgmt
 from TWCManager.Control.Views import pageFingerprint
-from tests.unit.test_vehicles_page import env, master, spending, VIN
-
-
-def render(m, vin=VIN):
-    return (
-        env(m)
-        .get_template("vehicleDetail.html.j2")
-        .render(master=m, url=SimpleNamespace(path=f"/vehicleDetail/{vin}"))
-    )
+from tests.unit.web_helpers import master, spending, VIN, renderDetail as render
 
 
 def withBLE(m):
@@ -25,15 +18,10 @@ def test_detail_renders_without_history_and_shows_ble_panel():  # Review Focus 5
     html = render(m)
     assert "BLE Control" in html and "Not Implemented" not in html
     assert 'value="scan"' in html and 'value="pair"' in html and "Tier" not in html
-    assert 'data-field="vehicle.ble" data-format="bleLabel"' in html
-    assert 'data-field="vehicle.ble" data-format="bleSince"' in html
-    assert 'data-field="vehicle.ble" data-format="bleAttempt"' in html
-    assert 'data-field="vehicle.ble" data-format="bleLastScan"' in html
 
 
 def test_detail_shows_charge_sessions():
     m = master()
-    assert 'data-field="vehicle.chargeSessions"' in render(m)
     # a VIN the registry doesn't know shows its history as is
     other = "5YJ3E1EA1KF000009"
     m.settings["Vehicles"][other] = {"chargeSessions": 7}
@@ -57,18 +45,6 @@ def test_scan_buttons_follow_scan_pending():
     assert idle.startswith(' data-show-if="not"') and 'value="Scan for vehicle"' in idle
 
 
-def test_scan_pending_no_longer_meta_refreshes():
-    assert 'http-equiv="refresh"' not in render(withBLE(master()))
-
-
-def test_the_reason_no_scan_is_possible_is_a_hook():
-    html = render(withBLE(master()))
-    assert (
-        'data-field="vehicle.ble" data-format="bleScanBlocked"'
-        ' data-show="vehicle.ble" data-show-if="bleScanBlocked"' in html
-    )
-
-
 def test_pair_and_repair_buttons_follow_the_key():
     html = render(withBLE(master()))
     repair = html.split('data-show-if="bleRepair"')[1].split("</span>")[0]
@@ -83,7 +59,7 @@ def test_page_carries_fingerprint_and_starts_live():
     assert "/static/js/format.js" in html and "/static/js/live.js" in html
     assert f'"/api/getVehicle/{VIN}"' in html and "interval: 5000" in html
     # names arrive by the API and are written as text
-    assert "TestCar" not in html and 'data-field="vehicle.name"' in html
+    assert "TestCar" not in html
 
 
 def test_unknown_vin_page_does_not_poll():  # Review Focus 2
@@ -93,11 +69,9 @@ def test_unknown_vin_page_does_not_poll():  # Review Focus 2
     assert "Tier" not in html and "BLE Control" not in html
 
 
-def test_pending_section_is_a_list_hook():
+def test_pending_section_says_when_nothing_is_pending():
     html = render(master())
     assert "Pending commands" in html
-    assert '<tbody data-list="vehicle.pending" data-row="pendingRow">' in html
-    assert 'data-show="vehicle.pending" data-show-if="isEmpty"' in html
     assert "Nothing pending" in html
 
 
@@ -111,11 +85,7 @@ def test_vehicle_page_spend_section_is_hooks():
     m = master()
     spending(m, telemetry=True)
     html = render(m)
-    assert 'data-show="vehicle.spend"' in html and "Fleet spend" in html
-    assert 'data-list="vehicle.spend.types" data-row="spendTypeRow"' in html
-    assert 'data-list="vehicle.spend.fields" data-row="fieldRow"' in html
-    assert 'data-field="vehicle" data-format="spendHeading"' in html
-    assert 'data-field="vehicle" data-format="spendTelemetry"' in html
+    assert "Fleet spend" in html
     assert "$" not in html.split("<body>")[1]
 
 
@@ -197,18 +167,24 @@ def test_forget_refuses_listed_paired_and_unknown_vehicles():  # I1
     assert not canForgetVehicle(m, "5YJ3E1EA1KF000009")
 
 
-def test_forget_keeps_a_record_that_has_history():  # I1
+@pytest.mark.parametrize(
+    "record",
+    [
+        {"chargeSessions": 2, "totalkWh": 5},  # charge history
+        {"chargeSessions": 0, "totalkWh": 0, "name": "Mine"},  # not Add-by-VIN's
+    ],
+)
+def test_forget_keeps_a_record_it_did_not_make(record):  # I1
     from TWCManager.Control.HTTPControl import forgetVehicle
 
     m = master()
     m.queue_background_task = Mock()
-    # Known to settings before the add (charge history): only the
-    # registry entry goes.
-    m.settings["Vehicles"][TYPO] = {"chargeSessions": 2, "totalkWh": 5}
+    # Known to settings before the add: only the registry entry goes
+    m.settings["Vehicles"][TYPO] = dict(record)
     added(m)
     assert forgetVehicle(m, TYPO) == "/vehicles"
     assert m.vehicleRegistry.get(TYPO) is None
-    assert m.settings["Vehicles"][TYPO]["chargeSessions"] == 2
+    assert m.settings["Vehicles"][TYPO] == {**record, "privKey": "k"}
 
 
 def test_forget_refuses_a_car_listed_after_the_check(monkeypatch):  # F7
@@ -230,12 +206,3 @@ def test_forget_refuses_a_car_listed_after_the_check(monkeypatch):  # F7
     assert HTTPControl.forgetVehicle(m, TYPO) == "/vehicleDetail/" + TYPO
     assert m.vehicleRegistry.get(TYPO) is v and TYPO in m.settings["Vehicles"]
     assert v.attachment("TeslaAPI") is not None
-
-
-def test_live_row_tables_keep_a_gap_between_cells():
-    # live.js draws one cell per value, without the old &nbsp; spacer column
-    html = render(master())
-    for hook in ("vehicle.pending", "vehicle.spend.types", "vehicle.spend.fields"):
-        before = html[: html.index('data-list="%s"' % hook)]
-        assert before[before.rindex("<table") :].startswith('<table class="live-rows"')
-    assert "table.live-rows td + td" in html

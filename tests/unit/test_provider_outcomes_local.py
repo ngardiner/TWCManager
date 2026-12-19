@@ -4,8 +4,8 @@ from TWCManager.Vehicle.Providers import Capability as C
 from TWCManager.Vehicle.Reconcile import Outcome as O
 from TWCManager.Vehicle.Reconcile.Desired import DesiredStore
 from tests.unit.reconcile_helpers import ScriptedProvider
-from tests.unit.test_teslable_pairing_status import make, VIN
-from tests.unit.test_gen2twc_provider import make as make_gen2
+from tests.unit.ble_helpers import make, VIN
+from tests.unit.gen2_helpers import make as make_gen2
 
 def test_ble_outcomes_follow_tesla_control_output():
     ble, reg, master = make(); (p,) = ble.providers(); v = reg.getOrCreate(VIN, "t"); ble._claimUnproven(v)
@@ -25,7 +25,7 @@ def test_ble_key_refusal_is_refused_and_the_claim_follows_the_pairing_window():
 
 def test_a_pending_schedule_gets_no_ble_start_attempt():
     from TWCManager.Vehicle.Reconcile.Desired import CHARGING
-    from tests.unit.test_limit_reconciler import ble as scripted, prov, setup
+    from tests.unit.reconcile_helpers import ble as scripted, prov, setup
     m, r, v, c = setup(scripted(O.Outcome(O.DONE))); v.observe("chargingState", "Stopped", "TeslaBLE")
     v.observe("scheduledChargingPending", True, "TeslaBLE"); m.desired.set(v.key, CHARGING, True, "distributor")
     r.pass_(); assert prov(m, "TeslaBLE").calls == []                                                     # the car's own schedule holds the start
@@ -94,8 +94,3 @@ def test_key_refusal_inside_the_pairing_window_is_a_retryable_error_and_keeps_th
 def test_key_refusal_outside_the_pairing_window_is_refused_and_drops_the_claim():
     ble, reg, master = make(); (p,) = ble.providers(); ble._setBleStatus(VIN, "paired"); _wire(ble, REFUSAL, 1)
     assert p.setChargeLimit(VIN, 80) == O.Outcome(O.REFUSED, "key") and "TeslaBLE" not in reg.get(VIN).claims
-
-
-def test_twcslave_has_no_stop_flag():
-    from TWCManager.TWCSlave import TWCSlave
-    assert not hasattr(TWCSlave, "stopRequested")                                                       # stops go through the master's outbox

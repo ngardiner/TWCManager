@@ -137,7 +137,7 @@ def test_telemetry_counts_live_signals_only():
     import json
     from unittest.mock import Mock
 
-    from tests.unit.test_telemetry_registry import make
+    from tests.unit.telemetry_helpers import make
     from TWCManager.Vehicle.FleetTelemetryMQTT import FleetTelemetryMQTT
 
     t, _ = make(FleetTelemetryMQTT)
@@ -153,7 +153,7 @@ def test_telemetry_counts_live_signals_only():
 def test_spend_survives_a_settings_round_trip(tmp_path):
     from unittest.mock import Mock
 
-    from tests.unit.test_gen2twc_provider import make as make_master
+    from tests.unit.gen2_helpers import make as make_master
 
     m, _ = make_master()
     slot = Mock(accessToken="", refreshToken="", expireTime=0, source="")

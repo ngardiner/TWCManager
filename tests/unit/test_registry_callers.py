@@ -1,42 +1,14 @@
 import json
 
 import pytest
-import pathlib
-import subprocess
 import urllib.parse
-from http.server import BaseHTTPRequestHandler
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
 from TWCManager.TWCSlave import TWCSlave
+from tests.unit.web_helpers import _handler, _post
 
 VIN = "5YJ3E1EA1KF000001"
-REPO = pathlib.Path(__file__).resolve().parents[2]
-
-
-def test_no_caller_outside_teslaapi_reaches_for_its_list():  # Review Focus 2
-    out = subprocess.run(
-        # The dissolved CarApiVehicle's names stay gone: no module keeps a car
-        # list (registry.attached() is the list), and "id:" keys are not written
-        ["git", "grep", "-lE",
-         r"carApiVehicles|getCarApiVehicles|CarApiVehicle|RegistryField|getVehicleByVIN"
-         r"|lastVehicleAwake|_liveVehicle|startswith\(\"id:\"\)"
-         r"|\.VIN\b([^ ]|$)",  # a car object's .VIN (not "from .VIN import")
-         "--", "lib/TWCManager", "html", "tests/integration", "tests/API"],
-        capture_output=True,
-        text=True,
-        cwd=REPO,
-    ).stdout.split()
-    assert out == []
-    # Forget is atomic: the one caller re-checks "unattached" under the lock
-    # (DesiredStore.forget is the registry's removal callback, not a caller)
-    forgets = subprocess.run(
-        ["git", "grep", "-n", r"[rR]egistry\.forget(", "--", "lib/TWCManager"],
-        capture_output=True,
-        text=True,
-        cwd=REPO,
-    ).stdout.splitlines()
-    assert len(forgets) == 1 and "ifUnattached=True" in forgets[0]
 
 
 def test_get_last_vehicle_uses_registry_attachment():
@@ -76,14 +48,6 @@ def _master(reg, teslaapi=None):
     master.chargingPoints = Mock(return_value=[])
     master.watch = None
     return master
-
-
-def _handler(master):
-    from TWCManager.Control.HTTPControl import CreateHTTPHandlerClass
-
-    cls = CreateHTTPHandlerClass(master)
-    with patch.object(BaseHTTPRequestHandler, "__init__", lambda *a, **k: None):
-        return cls()
 
 
 def _registry():
@@ -169,14 +133,6 @@ def test_learn_home_location_from_selection():
     master.setHomeLat.assert_called_once_with("47.5")
 
 
-def _post(h, body):
-    request = Mock()
-    request.url = urllib.parse.urlparse("/api/sendTeslaAPICommand")
-    request.post_data = json.dumps(body).encode()
-    h.do_API_POST.__func__(request)
-    return request
-
-
 def test_send_teslaapi_command_takes_a_vin():
     master = _master(VehicleRegistry({}))
     # True: a one-shot attempt was submitted to a lane
@@ -217,7 +173,7 @@ def test_unset_home_location_twice_is_not_an_error():  # M5
 
 def _listed_car_slave():
     # A car listed by a real TeslaAPI, on one TWC's lastVIN
-    from tests.unit.test_teslaapi_registry import api_with_registry
+    from tests.unit.teslaapi_helpers import api_with_registry
 
     api, reg = api_with_registry()
     api.addVehicle({"id": 1, "vin": VIN, "display_name": "C"})

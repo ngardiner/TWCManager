@@ -15,16 +15,13 @@ from pathlib import Path
 # Scenario runner fixtures — imported so pytest auto-discovers them
 from tests.scenario_runner import run_scenario  # noqa: F401
 
-# The API scripts are run by tests/Makefile against a live TWCManager; their
-# requests run as they are imported, so collecting them would hit a server
-# that isn't there
-collect_ignore = ["API"]
+# The API and EMS scripts are run by tests/Makefile against a live TWCManager
+# and a local MQTT broker; they do their work as they are imported, so
+# collecting them would hit servers that aren't there
+collect_ignore = ["API", "EMS"]
 
 # Test configuration
 TEST_API_BASE_URL = "http://127.0.0.1:8088/api"
-TEST_CONFIG_PATH = (
-    Path(__file__).parent.parent / "etc" / "twcmanager" / ".testconfig.json"
-)
 TEST_SCENARIOS_PATH = Path(__file__).parent / "fixtures" / "twc_scenarios.json"
 
 
@@ -33,15 +30,6 @@ def test_scenarios():
     """Load TWC test scenarios from configuration file."""
     with open(TEST_SCENARIOS_PATH, "r") as f:
         return json.load(f)
-
-
-@pytest.fixture(scope="session")
-def twcmanager_config():
-    """Load TWCManager test configuration."""
-    with open(TEST_CONFIG_PATH, "r") as f:
-        # Remove comments from JSON (not standard but used in config)
-        content = "\n".join(line for line in f if not line.strip().startswith("#"))
-        return json.loads(content)
 
 
 @pytest.fixture(scope="session")
@@ -214,42 +202,6 @@ def dummy_twc_scenario(test_scenarios):
         return test_scenarios["scenarios"][scenario_name]
 
     return _set_scenario
-
-
-@pytest.fixture
-def assert_json_response():
-    """
-    Helper fixture for asserting JSON responses.
-
-    Usage:
-        def test_api(api_get, assert_json_response):
-            response = api_get('/getStatus')
-            data = assert_json_response(response, 200)
-            assert 'status' in data
-    """
-
-    def _assert(response, expected_status=200):
-        # Accept both 200 (OK) and 204 (No Content) as valid success responses
-        valid_statuses = [expected_status]
-        if expected_status == 200:
-            valid_statuses.append(204)
-        
-        assert (
-            response.status_code in valid_statuses
-        ), f"Expected status {expected_status}, got {response.status_code}: {response.text}"
-
-        # 204 No Content responses don't have a body
-        if response.status_code == 204:
-            return {}
-        
-        try:
-            return response.json()
-        except json.JSONDecodeError as e:
-            pytest.fail(
-                f"Failed to parse JSON response: {e}\nResponse text: {response.text}"
-            )
-
-    return _assert
 
 
 @pytest.fixture

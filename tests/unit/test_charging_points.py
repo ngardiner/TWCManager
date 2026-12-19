@@ -1,21 +1,17 @@
 # tests/unit/test_charging_points.py
 import logging
 import pytest
-from types import SimpleNamespace
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import MagicMock, Mock
 import pytest
 from TWCManager.Vehicle.Reconcile.Desired import AMPS
-from TWCManager.EVSEController.Gen3TWCs import Gen3TWCs
 from TWCManager.EVSEInstance.VehicleEndpoint import VehicleEndpoint, vehicleEndpoints
 from TWCManager.EVSEInstance.ChargingPoint import ChargingPoint, groupEndpoints
 from TWCManager.TWCMaster import TWCMaster
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
-from tests.unit.reconcile_helpers import placeAt
-from tests.unit.test_gen2twc_provider import CONFIG
-from tests.unit.test_gen3twc_provider import vitals
-from tests.unit.test_provider_order import fleet
-from tests.unit.test_vehicle_endpoint import provider
-VIN = "5YJ3E1EA1KF000001"; VIN2 = "5YJ3E1EA1KF000002"
+from tests.unit.gen2_helpers import CONFIG
+from tests.unit.gen3_helpers import vitals
+from tests.unit.vehicle_helpers import provider
+from tests.unit.charging_helpers import VIN, VIN2, budget, car, real, setAmps
 
 def ep(ID, key=None, local=False, minW=1200, maxW=7680, wants=True, ro=False, occupied=None, amps=0.0):
     e = MagicMock(); e.ID = ID; e.vehicleKey = key; e.isLocal = local; e.minPower = minW; e.maxPower = maxW
@@ -113,30 +109,6 @@ def test_no_type_knowledge_left():
 # distributeEVSEPower(): a stopped car on its TWC is budgeted once.
 # ----------------------------------------------------------------------
 
-def real(mode=1, gen3=False):
-    config = dict(CONFIG, config=dict(CONFIG["config"], defaultVoltage=240, numberOfPhases=1, fakeMaster=1))
-    if gen3: config["controller.Gen3TWCs"] = {"enabled": True, "devices": [{"ip": "10.0.0.1", "fuseAmps": 48, "phases": 1}]}
-    m = TWCMaster("AB", config); m.settings["chargeRateControl"] = mode
-    m.queue_background_task = Mock()
-    carapi = Mock(); carapi.enabled.return_value = True; policy = Mock(); policy.policyIsGreen.return_value = False
-    modules = {"TeslaAPI": carapi, "Policy": policy}; m.getModuleByName = lambda n: modules.get(n)
-    m.providerOrder.register(fleet())
-    newSlave = m.newSlave
-    def heard(*args):                                                            # the slaves these tests set by hand have replied
-        s = newSlave(*args); s.heardFrom = True; return s
-    m.newSlave = heard
-    if gen3:
-        with patch.object(Gen3TWCs, "_start_server"): ctl = Gen3TWCs(m)
-        ctl.setHouseWatts = Mock(); modules["Gen3TWCs"] = ctl
-        m.registerModule({"name": "Gen3TWCs", "ref": ctl, "type": "EVSEController"})
-    return m
-
-def budget(m, amps): m.getMaxAmpsToDivideAmongSlaves = lambda: amps
-
-def car(m, vin, state):
-    v = m.vehicleRegistry.getOrCreate(vin, "OwnerAPI"); v.attach("TeslaAPI", SimpleNamespace(VIN=vin)); placeAt(m, v)
-    if state: v.observe("chargingState", state, "OwnerAPI")
-    return v
 
 def named(m, s, vin):                                                         # the car this TWC last confirmed, until its unplug
     m.vehicleRegistry.getOrCreate(vin.upper(), "OwnerAPI").observe("twcVin", s.twcid, "TWC")
@@ -152,9 +124,6 @@ def endpoint(monkeypatch, vin):
         return setTargetPower(e, watts)
     monkeypatch.setattr(VehicleEndpoint, "setTargetPower", spy); return calls
 
-def setAmps(m):
-    # The distributor's amps desires (a lift is not a rate)
-    return [{"vin": k, "amps": d.value} for k in m.desired.keys() for d in [m.desired.get(k, AMPS)] if d is not None and not d.lift]
 
 def test_stopped_car_and_its_endpoint_form_one_point_with_the_twc_minimum():
     m = real(); s = stoppedTwc(m); car(m, VIN, "Stopped"); budget(m, 40)

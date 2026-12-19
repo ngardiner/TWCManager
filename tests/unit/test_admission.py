@@ -11,10 +11,10 @@ from TWCManager.Vehicle.Reconcile import Belief as B
 from TWCManager.Vehicle.Reconcile import Outcome as O
 from TWCManager.Vehicle.Reconcile import Reconciler
 from TWCManager.Vehicle.Reconcile.Desired import AMPS, CHARGE_LIMIT, CHARGING
-from tests.unit.gen2_helpers import drive
-from tests.unit.test_command_path_parity import FleetCar, commands, install, paid
-from tests.unit.test_command_path_parity import quiet, wakeUps  # noqa: F401
-from tests.unit.test_limit_reconciler import VIN, ble, names, prov, setup
+from tests.unit.gen2_helpers import drive, VIN
+from tests.unit.command_helpers import FleetCar, commands, install, paid
+from tests.unit.command_helpers import quiet, wakeUps  # noqa: F401
+from tests.unit.reconcile_helpers import ble, names, prov, setup
 
 WIRING = dict(wiringMaxAmpsAllTWCs=48, wiringMaxAmpsPerTWC=48, minAmpsPerTWC=6)
 
@@ -332,7 +332,7 @@ def test_the_restart_wake_switches_off(requests_mock, monkeypatch):
 def test_a_car_side_car_at_the_edge_is_stopped_only_after_a_minute_out():
     # Fleet sets its rate; the power swings across its 5 A minimum every
     # pass: no start or stop goes out. Out of room for a minute, it stops
-    from tests.unit.test_limit_reconciler import fleet
+    from tests.unit.reconcile_helpers import fleet
 
     m, r, v, c = setup(fleet(*[O.Outcome(O.DONE)] * 9), battery=50)
     f = prov(m, "FleetAPI")
@@ -483,7 +483,7 @@ def test_a_car_stopped_for_room_restarts_once_room_has_held(requests_mock):
 def test_a_car_side_stop_waits_start_stop_delay_with_the_draw_steady():
     # Without room for 10 minutes, the car starts itself (from the app):
     # the hold starts then, and again when its draw changes
-    from tests.unit.test_limit_reconciler import fleet
+    from tests.unit.reconcile_helpers import fleet
 
     m, r, v, c = setup(fleet(*[O.Outcome(O.DONE)] * 9), battery=50)
     m.config["config"]["startStopDelay"] = 120
@@ -504,7 +504,7 @@ def test_a_car_side_stop_waits_start_stop_delay_with_the_draw_steady():
 
 def charging(amps=16):
     # A car-side car charging on Fleet's rate, with power for amps
-    from tests.unit.test_limit_reconciler import fleet
+    from tests.unit.reconcile_helpers import fleet
 
     m, r, v, c = setup(fleet(*[O.Outcome(O.DONE)] * 9), battery=50)
     for field, value in dict(chargeLimit=80, chargingState="Charging").items():
@@ -550,7 +550,7 @@ def gen3(requests_mock, monkeypatch):
     from unittest.mock import Mock, patch
 
     from TWCManager.EVSEController.Gen3TWCs import Gen3TWCs
-    from tests.unit.test_gen3twc_provider import vitals
+    from tests.unit.gen3_helpers import vitals
 
     m, r, v, c, car = carSide(requests_mock, charging="Charging")
     m.config["controller.Gen3TWCs"] = {
@@ -638,7 +638,7 @@ def test_a_cut_car_is_released_once_room_has_held_however_its_draw_wanders():
 
 
 def test_a_car_that_unplugs_while_cut_comes_back_with_its_share():
-    from tests.unit.test_limit_reconciler import leave
+    from tests.unit.reconcile_helpers import leave
 
     m, r, v, c, f = charging()
     m.setMaxAmpsToDivideAmongSlaves(4)

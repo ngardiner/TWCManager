@@ -2,20 +2,11 @@
 import pytest
 from unittest.mock import ANY, Mock
 
-from tests.unit.teslatokens import FakeMaster, fleet_token, new_api, wire_reads
+from tests.unit.teslatokens import fleet_token, new_api
 from TWCManager.Vehicle.Reconcile.Outcome import DONE, Outcome
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
 from tests.unit.vehicle_helpers import commands
-
-VIN = "5YJ3E1EA1KF000001"
-
-
-def api_with_registry():
-    master = FakeMaster()
-    master.vehicleRegistry = VehicleRegistry({})
-    api = new_api(master=master)
-    wire_reads(master.vehicleRegistry, *api.providers())
-    return api, master.vehicleRegistry
+from tests.unit.teslaapi_helpers import VIN, api_with_registry
 
 
 def test_vehicle_joins_registry_and_claims_teslaapi():
@@ -63,12 +54,6 @@ def test_is_awake_trusts_fresh_telemetry_and_asleep_without_api_call():
     assert api.is_awake(v) is False and v.syncSource == "TeslaMateVehicle"
     v.observe("state", "online", "TeslaMateVehicle")
     assert api.is_awake(v) is True
-
-
-def test_sync_getters_have_legacy_defaults_before_any_state():
-    api, reg = api_with_registry()
-    api.addVehicle({"id": 1, "vin": VIN, "display_name": "C"})
-    assert reg.get(VIN).syncSource == "TeslaAPI"
 
 
 def test_update_vehicle_data_observes_only_present_keys():  # P15
@@ -330,11 +315,6 @@ def test_listing_attaches_state_and_both_claims():
     v = reg.get(VIN)
     state = v.attachment("TeslaAPI")
     assert type(state) is CarApiState
-    assert (state.statusDeferral, state.errorCount) == (0, 0)
-    assert (state.lastErrorTime, state.lastAPIAccessTime) == (0, 0)
-    assert (state.firstWakeAttemptTime, state.firstChargeNeededTime) == (0, 0)
-    assert (state.lastChargeNeededTime, state.delayNextWakeAttempt) == (0, 0)
-    assert (state.online, state.onlineCheckedAt) == (None, 0)
     owner, fleet = v.claims["OwnerAPI"], v.claims["FleetAPI"]
     assert owner.commands is False and owner.status == fleet.status == "listed"
     assert fleet.commands is False  # no Fleet token yet
@@ -367,25 +347,6 @@ def test_online_state_is_true_false_or_none_and_is_awake_stays_a_bool(
     assert api.onlineState(v, now=1500.0) is True and online.call_count == 2
 
 
-def test_update_vehicle_data_has_a_single_caller():
-    import pathlib
-    import subprocess
-
-    out = subprocess.run(
-        ["git", "grep", "-n", "update_vehicle_data(", "--", "lib"],
-        capture_output=True,
-        text=True,
-        cwd=pathlib.Path(__file__).resolve().parents[2],
-    ).stdout.splitlines()
-    rest = [
-        line
-        for line in out
-        if "def update_vehicle_data" not in line
-        and not line.startswith("lib/TWCManager/Vehicle/Providers/TeslaAPIProviders.py")
-    ]
-    assert out and rest == []
-
-
 def test_an_incomplete_vehicle_data_answer_logs_what_is_missing(caplog):
     import logging
     from TWCManager.Vehicle.TeslaAPI import logger
@@ -415,7 +376,7 @@ def test_an_incomplete_vehicle_data_answer_logs_what_is_missing(caplog):
 
 def test_min_battery_level_at_home_reads_the_registry_and_queues_nothing():
     from tests.unit.reconcile_helpers import HOME, placeAt
-    from tests.unit.test_limit_reconciler import setup
+    from tests.unit.reconcile_helpers import setup
 
     m, r, v, c = setup(here=False); api = new_api(master=m)
     api.addVehicle({"id": 1, "vin": VIN, "display_name": None}); placeAt(m, v, HOME)

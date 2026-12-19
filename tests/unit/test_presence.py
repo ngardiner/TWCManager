@@ -5,7 +5,6 @@ import functools
 import logging
 import re
 import time
-import urllib.parse
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from TWCManager.Vehicle.Registry.Fields import READ_MAX_AGE
@@ -25,19 +24,16 @@ from tests.unit.reconcile_helpers import (
     bleAnswers,
     placeAt,
     settled,
+    ble,
+    prov,
+    setup,
 )
 from tests.unit.teslatokens import FLEET_NA_URL, fleet_token, new_api
-from tests.unit.test_limit_reconciler import VIN, ble, prov, setup
-from tests.unit.test_teslable_pairing_status import scanner
+from tests.unit.gen2_helpers import VIN
+from tests.unit.ble_helpers import scanner
+from tests.unit.presence_helpers import VIN2, VIN3, VIN4, home, later
 
-VIN2, VIN3, VIN4 = "5YJ3E1EA1KF000002", "5YJ3E1EA1KF000003", "5YJ3E1EA1KF000004"
 TM = "TeslaMateVehicle"
-
-
-def home(*providers):
-    m, r, v, c = setup(*providers, here=False)
-    m.settings.update(homeLat=HOME[0], homeLon=HOME[1])
-    return m, r, v, c
 
 
 def placed(at=HOME):
@@ -46,17 +42,13 @@ def placed(at=HOME):
     return m, v, c
 
 
-def later(c, seconds=10):
-    c.t += seconds
-
-
 def why(m, v):
     return P.decide(m, v)[1]
 
 
 def test_nothing_known_is_presumed():
     m, r, v, c = home()
-    assert P.presence(m, v) == P.PRESUMED and P.presence(m, v) != P.NOT_HOME
+    assert P.presence(m, v) == P.PRESUMED
     assert P.inside(m, v) is None and not P.pluggedNow(m, v)
 
 
@@ -214,7 +206,7 @@ def test_lat_and_lon_in_either_order_mark_outside_once():
 
 
 def test_ble_absence_only_from_a_scan_miss_or_unanswered_ping():
-    from tests.unit.test_teslable_pairing_status import VIN as BVIN
+    from tests.unit.ble_helpers import VIN as BVIN
 
     b, reg, master = scanner()
     reg.onObserve = functools.partial(P.noteObservation, master)
@@ -327,7 +319,7 @@ def test_charging_state_maps_to_plug_values():
 
     assert plug("Disconnected") is False
     assert [plug(x) for x in ("", "Unknown", "SNA", "None", None)] == [None] * 5
-    assert all(plug(x) is True for x in P._PLUGGED)
+    assert [plug(x) for x in ("Charging", "Starting", "Stopped", "Complete", "NoPower")] == [True] * 5
     assert (plug("Charging", "HomeAssistant"), plug("Stopped", "HomeAssistant")) == (
         True,
         None,
@@ -663,13 +655,7 @@ def scriptedBle(m, *outcomes):
 
 
 def test_a_presumed_car_is_pinged_first_and_an_answer_sends_free(requests_mock):
-    from tests.unit.test_command_path_parity import (
-        FleetCar,
-        bleCommands,
-        install,
-        paid,
-        realBle,
-    )
+    from tests.unit.command_helpers import FleetCar, bleCommands, install, paid, realBle
 
     m, r, v, c, api = install(fleet=True, located=False)
     b = realBle(m)
@@ -684,13 +670,7 @@ def test_a_presumed_car_is_pinged_first_and_an_answer_sends_free(requests_mock):
 
 
 def test_one_missed_ping_does_not_open_the_paid_path(requests_mock):
-    from tests.unit.test_command_path_parity import (
-        FleetCar,
-        install,
-        paid,
-        passes,
-        realBle,
-    )
+    from tests.unit.command_helpers import FleetCar, install, paid, passes, realBle
     from TWCManager.Vehicle.Reconcile.Reconciler import PAID_AFTER
 
     m, r, v, c, api = install(fleet=True, located=False)
@@ -717,7 +697,7 @@ def nosleep(monkeypatch):
 
 def heldFleetCar(requests_mock):
     # A Fleet-only car, no home set: its read places nothing, so a raise holds
-    from tests.unit.test_command_path_parity import FleetCar, install
+    from tests.unit.command_helpers import FleetCar, install
 
     m, r, v, c, api = install(fleet=True, located=False)
     car = FleetCar(requests_mock, limit=50)
@@ -727,7 +707,7 @@ def heldFleetCar(requests_mock):
 
 
 def test_a_hold_reads_once_and_waits_for_pushed_evidence(requests_mock, nosleep):
-    from tests.unit.test_command_path_parity import paid, passes
+    from tests.unit.command_helpers import paid, passes
 
     m, r, v, c, car = heldFleetCar(requests_mock)
     r.pass_()
@@ -748,7 +728,7 @@ def test_a_hold_reads_once_and_waits_for_pushed_evidence(requests_mock, nosleep)
 def test_a_driving_hold_waits_for_the_car_to_stop(requests_mock, nosleep, caplog):
     # A reading each second while it drives plans nothing more; once it
     # stops, the hold is planned again for its new reason
-    from tests.unit.test_command_path_parity import paid, passes
+    from tests.unit.command_helpers import paid, passes
 
     caplog.set_level(logging.INFO)
     m, r, v, c, car = heldFleetCar(requests_mock)
@@ -771,7 +751,7 @@ def test_a_driving_hold_waits_for_the_car_to_stop(requests_mock, nosleep, caplog
 
 def test_a_held_car_driving_in_ble_range_is_never_pinged(requests_mock):
     # Inside the radius, BLE answering, a position each second for 120 s
-    from tests.unit.test_command_path_parity import install, passes, push, realBle
+    from tests.unit.command_helpers import install, passes, push, realBle
 
     m, r, v, c, api = install()
     b = realBle(m)
@@ -784,7 +764,7 @@ def test_a_held_car_driving_in_ble_range_is_never_pinged(requests_mock):
 
 
 def test_a_driving_hold_clears_once_the_car_is_seen_away(requests_mock):
-    from tests.unit.test_command_path_parity import install, passes, push, realBle
+    from tests.unit.command_helpers import install, passes, push, realBle
 
     m, r, v, c, api = install()
     b = realBle(m)
@@ -799,7 +779,7 @@ def test_a_driving_hold_clears_once_the_car_is_seen_away(requests_mock):
 
 
 def test_held_re_plans_stop_paying_after_the_budget(requests_mock, nosleep):
-    from tests.unit.test_command_path_parity import counts, passes
+    from tests.unit.command_helpers import counts, passes
 
     m, r, v, c, car = heldFleetCar(requests_mock)
 
@@ -963,7 +943,6 @@ def test_arrival_is_one_decision_for_the_plugged_car_only():
 
 def test_power_start_still_queues_check_charge():
     from tests.unit.gen2_helpers import drive
-    from tests.unit.test_registry_callers import _handler
 
     m, r, v, c = home()
     s = m.getSlaveTWCs()[0]
@@ -972,12 +951,6 @@ def test_power_start_still_queues_check_charge():
     drive(m, s, 0.0)
     drive(m, s, 10.0)  # power starts flowing
     assert "checkCharge" in queued
-    for path in ("/api/checkArrival", "/api/checkDeparture"):
-        request = Mock()
-        request.url = urllib.parse.urlparse(path)
-        request.post_data = b"{}"
-        _handler(m).do_API_POST.__func__(request)
-        request.send_response.assert_called_with(404)
 
 
 def test_endpoints_list_cars_plugged_here_whatever_module_knows_them():
@@ -1025,7 +998,7 @@ def test_a_ble_fix_teaches_home_and_a_fleet_fix_alone_does_not():
 
 
 def test_an_unanswered_ping_is_absence_only_when_the_range_scan_misses():
-    from tests.unit.test_teslable_pairing_status import VIN as BVIN
+    from tests.unit.ble_helpers import VIN as BVIN
 
     b, reg, master = scanner()
     reg.onObserve = functools.partial(P.noteObservation, master)
@@ -1059,7 +1032,7 @@ def test_home_is_learned_from_the_triggering_sources_own_fix():
 
 def onGen2(monkeypatch, m, v, c, named=True):
     # Linked at 03 with a car's 32 A
-    from tests.unit.test_gen2_unplug import beats
+    from tests.unit.gen2_helpers import beats
 
     monkeypatch.setattr(time, "time", c)
     s = m.getSlaveTWCs()[0]
@@ -1280,7 +1253,7 @@ def test_a_non_tesla_plug_departs_nobody(monkeypatch):
 def test_restart_steady_00_with_telemetry_plugged_is_home_and_restores_nothing(
     monkeypatch,
 ):
-    from tests.unit.test_gen2_unplug import beats
+    from tests.unit.gen2_helpers import beats
 
     m, v, c = placed()
     m.heldLimits.set(VIN, 90, 50)
@@ -1344,12 +1317,7 @@ def test_an_unplugged_reading_after_the_naming_outweighs_it_and_an_older_one_doe
 
 
 def test_attribution_reads_only_local_providers(requests_mock):
-    from tests.unit.test_command_path_parity import (
-        VIN2 as TWO,
-        chargeRead,
-        install,
-        realBle,
-    )
+    from tests.unit.command_helpers import VIN2 as TWO, chargeRead, install, realBle
 
     m, r, v, c, api = install(fleet=True, owner=True)
     api.addVehicle({"id": 2, "vin": TWO, "display_name": "Two"})
@@ -1367,9 +1335,9 @@ def test_a_single_candidate_inside_is_attributed_merges_the_session_and_arrives_
     monkeypatch,
 ):
     from TWCManager.Vehicle.Reconcile import Targets
-    from tests.unit.test_command_path_parity import attributeQueued
-    from tests.unit.test_gen2_unplug import beats
-    from tests.unit.test_gen3twc_provider import make as gen3, vitals
+    from tests.unit.command_helpers import attributeQueued
+    from tests.unit.gen2_helpers import beats
+    from tests.unit.gen3_helpers import make as gen3, vitals
 
     arrivals = []
     monkeypatch.setattr(Targets, "onArrival", lambda m, v: arrivals.append(v.key))
@@ -1397,8 +1365,8 @@ def test_a_car_lost_to_ble_is_named_on_its_plug_edge_by_one_scan(monkeypatch):
     # Last seen away and out of BLE range, the car comes home and plugs into
     # a Gen2 that reads no VIN: no candidate, so one scan of every car hears
     # it, and the same plug edge names it
-    from tests.unit.test_command_path_parity import attributeQueued, realBle
-    from tests.unit.test_gen2_unplug import beats
+    from tests.unit.command_helpers import attributeQueued, realBle
+    from tests.unit.gen2_helpers import beats
 
     m, v, c = placed(AWAY)
     monkeypatch.setattr(time, "time", c)
@@ -1445,8 +1413,8 @@ def test_an_unnamed_session_drawing_current_is_named_on_news_of_its_car(
 ):
     # The plug-in's scan missed the car; while the session still draws
     # current, later contact or a plug report names it, scanning no more
-    from tests.unit.test_command_path_parity import attributeQueued, realBle
-    from tests.unit.test_gen2_unplug import beats
+    from tests.unit.command_helpers import attributeQueued, realBle
+    from tests.unit.gen2_helpers import beats
 
     m, v, c = placed(AWAY)
     monkeypatch.setattr(time, "time", c)
@@ -1514,8 +1482,8 @@ def test_a_vinless_unplug_never_departs_a_car_another_twc_names(monkeypatch):
 def test_a_gen3_plug_in_never_reads_ble(requests_mock):
     # The vitals refresh must not wait on the radio: with no offer to
     # compare a pilot to, a Gen3 plug-in is attributed from what is known
-    from tests.unit.test_command_path_parity import VIN2 as TWO, install, realBle
-    from tests.unit.test_gen3twc_provider import make as gen3, vitals
+    from tests.unit.command_helpers import VIN2 as TWO, install, realBle
+    from tests.unit.gen3_helpers import make as gen3, vitals
 
     m, r, v, c, api = install(fleet=True)  # at home; no plug reading at all
     b = realBle(m, vins=(VIN, TWO))
@@ -1530,7 +1498,7 @@ def test_a_gen3_plug_in_never_reads_ble(requests_mock):
 
 def test_an_attributed_gen2_plug_ends_with_the_point_s_00_even_idle(monkeypatch):
     from TWCManager.EVSEInstance.VehicleEndpoint import vehicleEndpoints
-    from tests.unit.test_command_path_parity import attributeQueued
+    from tests.unit.command_helpers import attributeQueued
 
     m, v, c = placed()
     scriptedBle(m)
@@ -1546,7 +1514,7 @@ def test_an_attributed_gen2_plug_ends_with_the_point_s_00_even_idle(monkeypatch)
 
 def test_a_car_an_anonymous_point_may_serve_has_no_room_without_power(monkeypatch):
     from TWCManager.Vehicle.Reconcile import Belief as B
-    from tests.unit.test_gen2_unplug import beats
+    from tests.unit.gen2_helpers import beats
 
     m, v, c = placed()
     scriptedBle(m)
@@ -1564,7 +1532,7 @@ def vinReadingGen2(requests_mock, monkeypatch, located=True):
     # The box after a restart: one car, plugged in and asleep, on a Gen2
     # that reads VINs but has read none this session. Unlocated, nothing but
     # its name is known, and the sleep-safe check answers asleep
-    from tests.unit.test_command_path_parity import gen2, install, realBle
+    from tests.unit.command_helpers import gen2, install, realBle
 
     m, r, v, c, api = install(fleet=True, located=located)
     b = realBle(m, ping=located or (lambda vin: asleepPing(m, vin)))
@@ -1584,7 +1552,7 @@ def test_a_failing_restore_to_an_away_car_logs_no_not_here(
     requests_mock, caplog, monkeypatch, limit
 ):
     import TWCManager.Vehicle.TeslaBLE as teslable
-    from tests.unit.test_command_path_parity import install, passes, realBle
+    from tests.unit.command_helpers import install, passes, realBle
 
     monkeypatch.setattr(teslable.time, "sleep", lambda s: None)
     caplog.set_level(logging.INFO)
@@ -1600,7 +1568,7 @@ def test_a_failing_restore_to_an_away_car_logs_no_not_here(
 
 def scanOnly(life):
     # The sleep-safe check answered by the range scan alone: sleep unknown
-    from tests.unit.test_command_path_parity import realBle
+    from tests.unit.command_helpers import realBle
 
     m, v, c = placed()
     if life:
@@ -1629,7 +1597,7 @@ def test_a_plug_check_keeps_a_car_the_scan_alone_answered_for(life):
 def test_a_vin_reading_twc_attributes_a_sleeping_car_without_reading_it(
     requests_mock, monkeypatch
 ):
-    from tests.unit.test_command_path_parity import attributeQueued, paid
+    from tests.unit.command_helpers import attributeQueued, paid
 
     m, v, c, b, plug = vinReadingGen2(requests_mock, monkeypatch)
     v.observe("pluggedIn", True, TM)
@@ -1646,7 +1614,7 @@ def test_an_unknown_sleep_state_is_checked_before_any_charge_read(
     requests_mock, monkeypatch
 ):
     # The check says asleep, so no charge read runs; its contact names the car
-    from tests.unit.test_command_path_parity import attributeQueued, paid
+    from tests.unit.command_helpers import attributeQueued, paid
 
     m, v, c, b, plug = vinReadingGen2(requests_mock, monkeypatch, located=False)
     s = plug()
@@ -1656,7 +1624,7 @@ def test_an_unknown_sleep_state_is_checked_before_any_charge_read(
 
 
 def test_the_twcs_vin_read_overrides_an_attribution(requests_mock, monkeypatch):
-    from tests.unit.test_command_path_parity import attributeQueued
+    from tests.unit.command_helpers import attributeQueued
 
     m, v, c, b, plug = vinReadingGen2(requests_mock, monkeypatch)
     v.observe("pluggedIn", True, TM)
@@ -1680,7 +1648,7 @@ def test_the_twcs_vin_read_overrides_an_attribution(requests_mock, monkeypatch):
 def test_a_car_seen_outside_while_still_driving_has_departed(requests_mock):
     # It came back (parked inside), then left with no drive start seen inside
     # the radius: the fix outside is the departure even while it drives on
-    from tests.unit.test_command_path_parity import install, push
+    from tests.unit.command_helpers import install, push
 
     m, r, v, c, api = install(held=(90, 50))
     push(v, c, shiftState="D")

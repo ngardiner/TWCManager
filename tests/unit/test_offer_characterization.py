@@ -8,7 +8,7 @@ import pytest
 
 from TWCManager.Vehicle.Reconcile.Desired import AMPS
 from tests.unit.gen2_helpers import tickThenBeat
-from tests.unit.test_charging_points import VIN, VIN2, budget, car, real
+from tests.unit.charging_helpers import VIN, VIN2, budget, car, real
 
 
 def master(mode=1, feed=40, **config):

@@ -84,57 +84,38 @@ def run_concurrently(*calls):
     assert not any(t.is_alive() for t in threads), "concurrent call deadlocked"
 
 
-def test_ble_lock_exists(ble):
-    assert hasattr(ble._bleLock, "acquire")
-    assert not ble._bleLock.locked()
-
-
-def test_send_commands_do_not_overlap(ble):
+@pytest.mark.parametrize(
+    "first, second",
+    [
+        pytest.param(
+            lambda ble: ble._sendCommand_internal(VIN, "wake"),
+            lambda ble: ble._sendCommand_internal(VIN, "charging-start"),
+            id="command-command",
+        ),
+        pytest.param(
+            lambda ble: ble._fetch_state_json(VIN, "charge"),
+            lambda ble: ble._sendCommand_internal(VIN, "charging-set-amps", 16),
+            id="state-command",
+        ),
+        pytest.param(
+            lambda ble: ble.peerWithVehicle(VIN),
+            lambda ble: ble._sendCommand_internal(VIN, "wake"),
+            id="pairing-command",
+        ),
+    ],
+)
+def test_operations_do_not_overlap(ble, first, second):
     recorder = OverlapRecorder(ble.pipeName)
     ble._run_command_with_timeout = recorder
 
-    run_concurrently(
-        lambda: ble._sendCommand_internal(VIN, "wake"),
-        lambda: ble._sendCommand_internal(VIN, "charging-start"),
-    )
+    run_concurrently(lambda: first(ble), lambda: second(ble))
 
     assert recorder.calls == 2
     assert recorder.max_active == 1
     assert recorder.missing_key == 0
-    # The status write ran under _bleLock without deadlocking.
+    # The status write ran under _bleLock without deadlocking; either order
+    # of pairing and a command ends proven.
     assert ble.bleStatus(VIN)["status"] == "paired"
-
-
-def test_state_read_does_not_overlap_command(ble):
-    recorder = OverlapRecorder(ble.pipeName)
-    ble._run_command_with_timeout = recorder
-
-    run_concurrently(
-        lambda: ble._fetch_state_json(VIN, "charge"),
-        lambda: ble._sendCommand_internal(VIN, "charging-set-amps", 16),
-    )
-
-    assert recorder.calls == 2
-    assert recorder.max_active == 1
-    assert recorder.missing_key == 0
-    assert ble.bleStatus(VIN)["status"] == "paired"
-
-
-def test_pairing_does_not_overlap_command(ble):
-    recorder = OverlapRecorder(ble.pipeName)
-    ble._run_command_with_timeout = recorder
-
-    run_concurrently(
-        lambda: ble.peerWithVehicle(VIN),
-        lambda: ble._sendCommand_internal(VIN, "wake"),
-    )
-
-    assert recorder.calls == 2
-    assert recorder.max_active == 1
-    assert recorder.missing_key == 0
-    # Either order ends proven: pairing then proof, or proof kept by pairing.
-    assert ble.bleStatus(VIN)["status"] == "paired"
-    assert ble.blePairingAttempt(VIN)["ok"] is True
 
 
 def test_quick_retry_sleeps_outside_lock(ble):

@@ -1,26 +1,24 @@
 # The live_status wall_connectors shape and the DIN format are unverified on
 # hardware: these fixtures follow the tesla-fleet-api npm types.
-import re, threading
+import re
 from unittest.mock import MagicMock, Mock, patch
 from TWCManager.Vehicle.Providers import Capability as C
-from TWCManager.Vehicle.Providers.Order import ProviderOrder
 from TWCManager.Vehicle.Providers.WallConnectorVins import WallConnectorVinReader
-from tests.unit.test_teslaapi_registry import VIN
-from tests.unit.test_gen3twc_provider import Clock, make as make_gen3, vitals, VIN1, VIN2, IP1, IP2
-from tests.unit.teslatokens import new_api, owner_token, fleet_token
-DIN = "1457768-02-G--TG123"
-PRODUCTS = {"response": [{"energy_site_id": 7, "site_name": "Home"}]}
-def live(vin=VIN, din=DIN): return {"response": {"wall_connectors": [{"din": din, "vin": vin, "wall_connector_state": 2}]}}
+from tests.unit.teslaapi_helpers import VIN
+from tests.unit.gen3_helpers import (
+    Clock,
+    make as make_gen3,
+    vitals,
+    VIN1,
+    VIN2,
+    IP1,
+    IP2,
+    DIN,
+    live,
+    setupWithVins as setup,
+)
+from tests.unit.teslatokens import owner_token, fleet_token
 
-def setup(requests_mock, status=200, vin=VIN, din=DIN):
-    m, ctl, p = make_gen3(); m.config["vehicle"] = {"teslaAPI": {"enabled": True}}; m.tokenSyncEnabled.return_value = False
-    m.modules = {}; m.settings = {}; m.settingsLock = threading.RLock()
-    api = new_api(master=m); api.storeToken(owner_token()); reg = m.vehicleRegistry
-    requests_mock.get(re.compile(r".*/api/1/products$"), json=PRODUCTS)
-    requests_mock.get(re.compile(r".*/energy_sites/7/live_status$"), status_code=status, json=live(vin, din) if status == 200 else {})
-    m.providerOrder = ProviderOrder(m); [m.providerOrder.register(x) for x in api.providers()]
-    ctl.vinReader = WallConnectorVinReader(m, m.providerOrder, clock=Clock()); (u,) = ctl.devices(); u.device_cfg["din"] = din
-    return api, reg, ctl, u
 
 def liveCalls(requests_mock): return [r for r in requests_mock.request_history if "live_status" in r.url]
 
@@ -351,7 +349,7 @@ def test_a_404_version_is_final():                                              
 
 def test_a_failed_query_never_logs_its_text(caplog):
     # 12b parked: exc_info could carry a token
-    from tests.unit.test_gen3twc_provider import Clock
+    from tests.unit.gen3_helpers import Clock
 
     token = fleet_token(jti="leak")
     order = Mock()

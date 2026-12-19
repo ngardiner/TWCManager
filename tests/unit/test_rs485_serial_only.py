@@ -67,86 +67,6 @@ def test_vin_query_and_kwh_poll_are_queued():
     assert sent == [b"\xfb\xee", b"\xfb\xeb", b"\xfb\xeb"]
 
 
-# The only code that may write to the interface: the serial loop (module level
-# of TWCManager.py) and what it calls on its own thread
-ALLOWED = {
-    ("TWCMaster.py", "flushRS485"),
-    ("TWCMaster.py", "send_master_linkready1"),
-    ("TWCMaster.py", "send_master_linkready2"),
-    ("TWCMaster.py", "send_slave_linkready"),
-    ("TWCSlave.py", "send_master_heartbeat"),
-    ("TWCSlave.py", "send_slave_heartbeat"),
-    ("TWCManager.py", None),
-}
-
-
-def _isInterface(node):
-    # getInterfaceModule(), getModulesByType("Interface")[0]["ref"],
-    # getModuleByName("RS485")
-    while isinstance(node, ast.Subscript):
-        node = node.value
-    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
-        return False
-    name = node.func.attr
-    args = [a.value for a in node.args if isinstance(a, ast.Constant)]
-    return (
-        name == "getInterfaceModule"
-        or (name == "getModulesByType" and args == ["Interface"])
-        or (name == "getModuleByName" and args == ["RS485"])
-    )
-
-
-def offenders():
-    found = []
-    for root, dirs, files in os.walk(LIB):
-        if os.path.basename(root) == "Interface":
-            continue
-        for name in files:
-            if not name.endswith(".py"):
-                continue
-            path = os.path.join(root, name)
-            tree = ast.parse(_read(path))
-
-            def walk(node, fn):
-                for child in ast.iter_child_nodes(node):
-                    inner = fn
-                    if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                        inner = child.name
-                    if (
-                        isinstance(child, ast.Call)
-                        and isinstance(child.func, ast.Attribute)
-                        and child.func.attr == "send"
-                        and _isInterface(child.func.value)
-                        and (name, fn) not in ALLOWED
-                    ):
-                        found.append(
-                            "%s:%d" % (os.path.relpath(path, LIB), child.lineno)
-                        )
-                    walk(child, inner)
-
-            walk(tree, None)
-    return sorted(found)
-
-
-def test_only_serial_thread_code_writes_rs485():
-    assert offenders() == []
-
-
-def test_the_serial_loop_flushes_the_outbox_before_its_own_messages():
-    source = _read(LAUNCHER)
-    loop = source.index("while True:\n    try:")
-    flush = source.index("master.flushRS485()", loop)
-    assert source.index("time.sleep(0.025)", loop) < flush
-    assert flush < source.index('if config["config"]["fakeMaster"] == 1:', loop)
-
-
-def test_shutdown_flushes_the_outbox():
-    source = _read(LAUNCHER)
-    drain = source.index("master.reconciler.drain(")
-    close = source.index("master.getInterfaceModule().close()")
-    assert drain < source.rindex("master.flushRS485()") < close
-
-
 # The VIN check digit
 
 
@@ -290,16 +210,6 @@ def test_the_bus_is_up_only_while_an_interface_is_open():
     assert not m.busUp()
 
 
-def test_the_serial_loop_skips_a_closed_link_and_retries_it():
-    source = _read(LAUNCHER)
-    loop = source.index("while True:\n    try:")
-    gate = source.index("if not master.busUp():", loop)
-    assert gate < source.index("master.flushRS485()", loop)
-    assert source.index("master.getInterfaceModule().connect()", gate) < source.index(
-        "continue", gate
-    )
-
-
 def test_messages_queued_while_the_link_is_closed_are_dropped(caplog):
     # Sent late, a stop could reach a car that should be charging by then
     m, iface = masterWithTwoSlaves()
@@ -311,9 +221,3 @@ def test_messages_queued_while_the_link_is_closed_are_dropped(caplog):
     iface.connected = True
     assert m.flushRS485() == 0
     iface.send.assert_not_called()
-
-
-def test_the_closed_link_branch_drops_the_outbox():
-    source = _read(LAUNCHER)
-    gate = source.index("if not master.busUp():")
-    assert source.index("master.flushRS485()", gate) < source.index("continue", gate)

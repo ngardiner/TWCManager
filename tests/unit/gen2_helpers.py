@@ -1,10 +1,12 @@
 # Shared real-heartbeat driver for Gen2 tests (Phase 3). Works on the masters
-# that tests/unit/test_gen2twc_provider.make() and the reconciler setup()
+# that make() below and the reconciler setup()
 # build: it stubs the modules the heartbeat touches, completes the config and
 # gives the master a bytes TWCID. A beat is the serial loop's order around
 # the control tick: the reply is received, the tick's pass runs, then the
 # heartbeat is sent.
 from unittest.mock import Mock
+
+from TWCManager.TWCMaster import TWCMaster
 
 
 def drive(master, slave, amps_actual, state=0x04, amps_max=0.0):
@@ -69,3 +71,68 @@ def _withInterface(previous, iface):
         return previous(kind)
 
     return getModulesByType
+
+
+def pureGen2(feed, config=None, slaves=2):
+    # A pure-Gen2 install: no TeslaAPI module (TeslaAPI disabled), so no
+    # car is listed; the slaves are charging and heard from
+    cfg = dict(
+        CONFIG,
+        config=dict(
+            CONFIG["config"],
+            defaultVoltage=240,
+            numberOfPhases=1,
+            fakeMaster=1,
+            displayMilliseconds=False,
+            **(config or {})
+        ),
+    )
+    m = TWCMaster(b"\x77\x77", cfg)
+    m.queue_background_task = Mock()
+    policy = Mock()
+    policy.policyIsGreen.return_value = False
+    iface = Mock()
+    modules = {"Policy": policy}
+    m.getModuleByName = lambda n: modules.get(n)
+    m.registerModule({"name": "Dummy", "ref": iface, "type": "Interface"})
+    m.getMaxAmpsToDivideAmongSlaves = lambda: feed
+    for i in range(slaves):
+        charging(m, actual=20.0, twcid=bytes([0x82, 0x44 + i]))
+    return m
+
+
+def charging(m, actual, twcid=b"\x82\x50"):
+    s = m.newSlave(twcid, 80)
+    s.heardFrom = True
+    s.reportedState, s.reportedAmpsMax, s.reportedAmpsActual = 0x01, 32, actual
+    return s
+
+
+def beats(m, s, c, seconds, state, maxA, actual=0.0, step=10):
+    # One heartbeat per step, the first one step from now
+    for _ in range(int(seconds / step)):
+        c.t += step
+        drive(m, s, actual, state=state, amps_max=maxA)
+
+
+VIN = "5YJ3E1EA1KF000001"
+
+
+CONFIG = {
+    "config": {
+        "debugOutputToFile": False,
+        "subtractChargerLoad": False,
+        "treatGenerationAsGridDelivery": False,
+        "wiringMaxAmpsAllTWCs": 80,
+        "wiringMaxAmpsPerTWC": 32,
+        "maxAmpsAllowedFromGrid": None,
+        "minAmpsPerTWC": 6,
+    }
+}
+
+
+def make(config=CONFIG):
+    m = TWCMaster(b"\x77\x77", config)  # bytes, as the launcher passes it
+    m.getModuleByName = Mock(return_value=None)
+    s = m.newSlave(b"\x82\x44", 80)  # slaveTWCs is keyed by bytes
+    return m, s

@@ -131,7 +131,6 @@ class TestAwattarForecast:
         with pytest.raises(ValueError, match="60-minute tariff slots"):
             p.getCheapestWindow(1.5)
         assert p.cheapWindowActive == 0
-        assert p.cheapWindowActive == 0
         assert caplog.text.count("60-minute tariff slots") == 1
 
     @patch("TWCManager.Pricing.aWATTarPricing.requests")

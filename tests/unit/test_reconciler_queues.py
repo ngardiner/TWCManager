@@ -6,7 +6,6 @@ from TWCManager.Vehicle.Providers import Capability as C
 from TWCManager.Vehicle.Providers.Provider import Provider
 from TWCManager.Vehicle.Reconcile import Outcome as O
 from TWCManager.Vehicle.Reconcile import Run
-import inspect
 from TWCManager.Vehicle.Reconcile.Desired import AMPS, CHARGE_LIMIT, CHARGING, Attempt, DesiredStore
 from TWCManager.Vehicle.Reconcile.Reconciler import VehicleReconciler
 from TWCManager.Vehicle.Reconcile.Run import entryKey, runAttempt
@@ -398,13 +397,6 @@ def test_a_dead_worker_rejects_new_entries_and_its_drain_does_not_wait():   # re
 
 
 # Task 10: the reconciler owns the queues
-
-def test_no_callback_lists_or_test_modes_in_lib():
-    from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
-    assert not hasattr(VehicleCommandQueue, "_entries") and "inline" not in inspect.signature(VehicleCommandQueue).parameters
-    assert not hasattr(VehicleCommandQueue, "summary") and not hasattr(Run, "Workers") and not hasattr(Run, "RateLimits")
-    assert not hasattr(DesiredStore, "onChange") and not hasattr(DesiredStore, "followRegistry") and not hasattr(VehicleRegistry, "onRemove")
-    assert not hasattr(C, "RateLimit") and "rateLimit" not in C.Cost._fields
 
 def test_the_store_and_the_registry_each_call_one_callable_outside_their_locks():
     m, r = reconciler(); woke = []; r.nudge = lambda *a: woke.append(a)

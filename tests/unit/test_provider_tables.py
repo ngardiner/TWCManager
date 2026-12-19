@@ -8,11 +8,10 @@ from TWCManager.Vehicle.Providers.Gen3TWCProvider import Gen3TWCProvider
 from TWCManager.Vehicle.Providers.HomeAssistantProvider import HomeAssistantProvider
 from TWCManager.Vehicle.Providers.Order import ProviderOrder
 from TWCManager.Vehicle.Providers.Suppressions import Suppressions
-from TWCManager.Vehicle.Providers.TeslaAPIProviders import FleetAPIProvider, OwnerAPIProvider
 from TWCManager.Vehicle.Providers.TeslaBLEProvider import TeslaBLEProvider
 from TWCManager.Vehicle.Reconcile import Outcome as O
 from tests.unit.teslatokens import fleet_token, owner_token
-from tests.unit.test_teslaapi_registry import VIN, api_with_registry
+from tests.unit.teslaapi_helpers import VIN, api_with_registry
 
 def master(settings=None):
     m = Mock(); m.settings = dict(settings or {}); m.config = {}
@@ -54,75 +53,38 @@ SHAPES = {
     "gen3+owner+fleet": ("gen3", "owner", "fleet"),
     "gen3+ble+ha": ("gen3", "ble", "ha"),
 }
-POLICIES = (None, "prefer_ble", "ble_only", "api_only")
-
 def settingsFor(policy, stopMode):
     s = {"chargeStopMode": str(stopMode)}
     if policy: s["commandPolicy"] = policy
     return s
 
-def legacySuppressed(self, provider, capability):
-    # Suppressions.suppressed at ccbe58c, before the tables: the "before" side
-    if capability in self.explicit().get(provider.name, frozenset()):
-        return True
-    settings = getattr(self.master, "settings", None) or {}
-    try: localStops = int(settings.get("chargeStopMode", 1)) in (2, 3)
-    except (TypeError, ValueError): localStops = False
-    if capability == C.STOP_CHARGING and not provider.local and localStops:
-        return True
-    if capability == C.START_CHARGING and not provider.local and str(settings.get("chargeStopMode")) == "2":
-        return True                                                         # Task 12a I2: no cloud start in mode 2, as on main
-    policy = self.commandPolicy
-    if policy == "ble_only": return not provider.local and capability in C.COMMANDS
-    if policy == "api_only": return provider.name == "TeslaBLE"
-    return False
-
-def snapshot(o, v):
-    names = lambda ps: [p.name for p in ps]
-    return {cap: (names(o.ordered(cap)), names(o.candidates(v, cap)), names(o.candidates(v, cap, amps=4)),
-                  {p.name: (o.suppressions.suppressed(p, cap), o._ready(p, v, cap), p.available(cap)) for p in o.providers()})
-            for cap in sorted(C.ALL)}
-
-@pytest.mark.parametrize("shape", sorted(SHAPES))
-@pytest.mark.parametrize("policy", POLICIES)
-@pytest.mark.parametrize("stopMode", (1, 2, 3))
-def test_order_ready_and_available_match_the_rule_the_tables_replace(shape, policy, stopMode, monkeypatch):
-    o, v = install(SHAPES[shape], settingsFor(policy, stopMode)); after = snapshot(o, v)
-    monkeypatch.setattr(Suppressions, "suppressed", legacySuppressed); before = snapshot(o, v)
-    assert after == before
-
-FULL = SHAPES["gen2+ble+owner+fleet+ha"]
-EXPECTED = {     # (policy, stopMode) -> candidates at ccbe58c for setAmps below the TWC floor (BLE covers it), stopCharging, wake, readCharge
-    (None, 1): (["TeslaBLE"], ["TeslaBLE", "FleetAPI", "HomeAssistant"], ["TeslaBLE", "FleetAPI"], ["TeslaBLE", "OwnerAPI", "HomeAssistant"]),
-    ("prefer_ble", 3): (["TeslaBLE"], ["TeslaBLE", "Gen2TWC"], ["TeslaBLE", "FleetAPI"], ["TeslaBLE", "OwnerAPI", "HomeAssistant"]),
-    ("ble_only", 1): (["TeslaBLE"], ["TeslaBLE"], ["TeslaBLE"], ["TeslaBLE", "OwnerAPI", "HomeAssistant"]),
-    ("api_only", 1): (["FleetAPI", "HomeAssistant"], ["FleetAPI", "HomeAssistant"], ["FleetAPI"], ["OwnerAPI", "HomeAssistant"]),
-    ("api_only", 2): (["FleetAPI", "HomeAssistant"], ["Gen2TWC"], ["FleetAPI"], ["OwnerAPI", "HomeAssistant"]),
+EXPECTED = {     # (shape, policy, stopMode) -> candidates for setAmps below the TWC floor (BLE covers it), stopCharging, startCharging, wake, readCharge
+    ('gen2+ble+owner+fleet+ha', None, 1): (['TeslaBLE'], ['TeslaBLE', 'FleetAPI', 'HomeAssistant'], ['TeslaBLE', 'FleetAPI', 'HomeAssistant'], ['TeslaBLE', 'FleetAPI'], ['TeslaBLE', 'OwnerAPI', 'HomeAssistant']),
+    ('gen2+ble+owner+fleet+ha', 'prefer_ble', 3): (['TeslaBLE'], ['TeslaBLE', 'Gen2TWC'], ['TeslaBLE', 'FleetAPI', 'HomeAssistant'], ['TeslaBLE', 'FleetAPI'], ['TeslaBLE', 'OwnerAPI', 'HomeAssistant']),
+    ('gen2+ble+owner+fleet+ha', 'ble_only', 1): (['TeslaBLE'], ['TeslaBLE'], ['TeslaBLE'], ['TeslaBLE'], ['TeslaBLE', 'OwnerAPI', 'HomeAssistant']),
+    ('gen2+ble+owner+fleet+ha', 'api_only', 1): (['FleetAPI', 'HomeAssistant'], ['FleetAPI', 'HomeAssistant'], ['FleetAPI', 'HomeAssistant'], ['FleetAPI'], ['OwnerAPI', 'HomeAssistant']),
+    ('gen2+ble+owner+fleet+ha', 'api_only', 2): (['FleetAPI', 'HomeAssistant'], ['Gen2TWC'], [], ['FleetAPI'], ['OwnerAPI', 'HomeAssistant']),
+    ('gen2', None, 2): ([], ['Gen2TWC'], [], [], []),
+    ('gen2', 'ble_only', 3): ([], ['Gen2TWC'], [], [], []),
+    ('gen2+ble', None, 3): (['TeslaBLE'], ['TeslaBLE', 'Gen2TWC'], ['TeslaBLE'], ['TeslaBLE'], ['TeslaBLE']),
+    ('gen2+ble', 'api_only', 1): ([], [], [], [], []),
+    ('gen2+owner+fleet', None, 2): (['FleetAPI'], ['Gen2TWC'], [], ['FleetAPI'], ['OwnerAPI']),
+    ('gen2+owner+fleet', None, 3): (['FleetAPI'], ['Gen2TWC'], ['FleetAPI'], ['FleetAPI'], ['OwnerAPI']),
+    ('gen2+owner+fleet', 'prefer_ble', 1): (['FleetAPI'], ['FleetAPI'], ['FleetAPI'], ['FleetAPI'], ['OwnerAPI']),
+    ('gen2+ble+fleet', 'ble_only', 1): (['TeslaBLE'], ['TeslaBLE'], ['TeslaBLE'], ['TeslaBLE'], ['TeslaBLE', 'FleetAPI']),
+    ('gen2+ble+fleet', 'prefer_ble', 2): (['TeslaBLE'], ['TeslaBLE', 'Gen2TWC'], ['TeslaBLE'], ['TeslaBLE', 'FleetAPI'], ['TeslaBLE', 'FleetAPI']),
+    ('gen3+owner+fleet', None, 1): (['FleetAPI'], ['Gen3TWC', 'FleetAPI'], ['Gen3TWC', 'FleetAPI'], ['FleetAPI'], ['OwnerAPI']),
+    ('gen3+owner+fleet', None, 2): (['FleetAPI'], ['Gen3TWC'], ['Gen3TWC'], ['FleetAPI'], ['OwnerAPI']),
+    ('gen3+ble+ha', 'prefer_ble', 1): (['TeslaBLE'], ['Gen3TWC', 'TeslaBLE', 'HomeAssistant'], ['Gen3TWC', 'TeslaBLE', 'HomeAssistant'], ['TeslaBLE'], ['TeslaBLE', 'HomeAssistant']),
+    ('gen3+ble+ha', 'api_only', 3): (['HomeAssistant'], ['Gen3TWC'], ['Gen3TWC', 'HomeAssistant'], [], ['HomeAssistant']),
 }
 
 @pytest.mark.parametrize("key", sorted(EXPECTED, key=str))
-def test_expected_order_on_a_full_install(key):
-    o, v = install(FULL, settingsFor(*key)); names = lambda ps: [p.name for p in ps]
-    got = (names(o.candidates(v, C.SET_AMPS, amps=4)), names(o.candidates(v, C.STOP_CHARGING)), names(o.candidates(v, C.WAKE)), names(o.candidates(v, C.READ_CHARGE)))
+def test_expected_order_by_shape_policy_and_stop_mode(key):
+    shape, policy, stopMode = key
+    o, v = install(SHAPES[shape], settingsFor(policy, stopMode)); names = lambda ps: [p.name for p in ps]
+    got = tuple(names(o.candidates(v, c, **kw)) for c, kw in ((C.SET_AMPS, {"amps": 4}), (C.STOP_CHARGING, {}), (C.START_CHARGING, {}), (C.WAKE, {}), (C.READ_CHARGE, {})))
     assert got == EXPECTED[key]
-
-def test_tables_match_the_declarations_they_replace():
-    byName = {p.name: p for p in providers_of_every_kind()}
-    for p in byName.values(): assert p.declarations() is type(p).DECLARATIONS
-    assert FleetAPIProvider.DECLARATIONS[C.SET_AMPS] == C.FLEET_COMMAND
-    assert HomeAssistantProvider.DECLARATIONS[C.STOP_CHARGING] == C.HA_BILLED
-    assert byName["Gen2TWC"].declarations() == {C.SET_AMPS: C.LOCAL, C.START_CHARGING: C.LOCAL, C.STOP_CHARGING: C.DISRUPTIVE}
-    assert byName["Gen3TWC"].declarations() == {c: C.LOCAL for c in (C.SET_AMPS, C.START_CHARGING, C.STOP_CHARGING)}
-    assert byName["TeslaBLE"].declarations() == {c: C.LOCAL for c in (C.READ_CHARGE, C.SET_CHARGE_LIMIT, C.START_CHARGING, C.STOP_CHARGING, C.SET_AMPS, C.WAKE)}
-    wcv = C.CLOUD_FREE
-    assert byName["OwnerAPI"].declarations() == {C.READ_CHARGE: C.CLOUD_FREE,
-        C.SET_CHARGE_LIMIT: C.OWNER_COMMAND, C.START_CHARGING: C.OWNER_COMMAND, C.STOP_CHARGING: C.OWNER_COMMAND, C.SET_AMPS: C.OWNER_COMMAND,
-        C.WAKE: C.OWNER_COMMAND, C.READ_WALL_CONNECTOR_VINS: wcv}   # #659: unsigned cars only
-    assert byName["FleetAPI"].declarations() == {C.READ_CHARGE: C.FLEET_DATA,
-        C.SET_CHARGE_LIMIT: C.FLEET_COMMAND, C.START_CHARGING: C.FLEET_COMMAND, C.STOP_CHARGING: C.FLEET_COMMAND, C.SET_AMPS: C.FLEET_COMMAND,
-        C.WAKE: C.FLEET_WAKE, C.READ_WALL_CONNECTOR_VINS: wcv}
-    assert byName["HomeAssistant"].declarations() == {C.READ_CHARGE: C.HA_BILLED, C.SET_CHARGE_LIMIT: C.HA_BILLED, C.SET_AMPS: C.HA_BILLED,
-        C.START_CHARGING: C.HA_BILLED, C.STOP_CHARGING: C.HA_BILLED}
 
 def test_a_provider_without_a_table_is_suppressed_by_locality():          # pre-flight M5
     m = master({"commandPolicy": "ble_only"}); s = Suppressions(m)

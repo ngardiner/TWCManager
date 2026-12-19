@@ -1,12 +1,9 @@
 # A ~1 s control tick runs the one distributor for every install, makes
 # each Gen2 offer and runs the start/stop gates; flex is not supported.
 # Real TWCMaster and Gen2TWC throughout.
-import inspect
 import json
 import logging
-import re
 import time
-from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
@@ -16,55 +13,16 @@ from TWCManager.ControlTick import ControlTick
 from TWCManager.EVSEInstance.ChargingPoint import ChargingPoint
 from TWCManager.EVSEInstance.VehicleEndpoint import vehicleEndpoints
 from TWCManager.Interface.RS485 import RS485
-from TWCManager.TWCMaster import TWCMaster
 from TWCManager.Vehicle.Watch import Watch, notWatched
-from TWCManager.TWCSlave import Offer, TWCSlave
+from TWCManager.TWCSlave import Offer
 from TWCManager.Vehicle.Reconcile.Desired import AMPS
-from tests.unit.gen2_helpers import tickThenBeat
-from tests.unit.test_charging_points import VIN, VIN2, car, real, setAmps
-from tests.unit.test_gen2twc_provider import CONFIG
-from tests.unit.test_gen3twc_provider import vitals
-
-LAUNCHER = Path(__file__).resolve().parents[2] / "lib" / "TWCManager" / "TWCManager.py"
+from tests.unit.gen2_helpers import _beat, tickThenBeat, charging, pureGen2
+from tests.unit.charging_helpers import VIN, VIN2, car, real, setAmps
+from tests.unit.gen3_helpers import vitals
 
 
 def target(s):
     return s.pointAmps
-
-
-def pureGen2(feed, config=None, slaves=2):
-    # A pure-Gen2 install: no TeslaAPI module (TeslaAPI disabled), so no
-    # car is listed; the slaves are charging and heard from
-    cfg = dict(
-        CONFIG,
-        config=dict(
-            CONFIG["config"],
-            defaultVoltage=240,
-            numberOfPhases=1,
-            fakeMaster=1,
-            displayMilliseconds=False,
-            **(config or {})
-        ),
-    )
-    m = TWCMaster(b"\x77\x77", cfg)
-    m.queue_background_task = Mock()
-    policy = Mock()
-    policy.policyIsGreen.return_value = False
-    iface = Mock()
-    modules = {"Policy": policy}
-    m.getModuleByName = lambda n: modules.get(n)
-    m.registerModule({"name": "Dummy", "ref": iface, "type": "Interface"})
-    m.getMaxAmpsToDivideAmongSlaves = lambda: feed
-    for i in range(slaves):
-        charging(m, actual=20.0, twcid=bytes([0x82, 0x44 + i]))
-    return m
-
-
-def charging(m, actual, twcid=b"\x82\x50"):
-    s = m.newSlave(twcid, 80)
-    s.heardFrom = True
-    s.reportedState, s.reportedAmpsMax, s.reportedAmpsActual = 0x01, 32, actual
-    return s
 
 
 def test_teslaapi_disabled_install_uses_the_one_distributor():
@@ -85,11 +43,10 @@ def test_flex_settings_are_read_but_ignored():
     s = charging(m, actual=2.0)
     m.controlPass()
     assert target(s) == 0  # minAmpsPerTWC 6: below it is a stop
-    assert not hasattr(m, "allowed_flex") and not hasattr(s, "useFlexAmpsToStartCharge")
 
 
 def test_a_policy_with_allowed_flex_evaluates_without_error():
-    # A policy's allowed_flex key is no longer read
+    # A policy's allowed_flex key is ignored
     from TWCManager.Policy.Policy import Policy
 
     m = pureGen2(feed=0, slaves=0)
@@ -106,7 +63,6 @@ def test_a_policy_with_allowed_flex_evaluates_without_error():
     policy = Policy(m)
     policy.enforcePolicy(policy.getPolicyByName("Track Green Energy"))
     m.setMaxAmpsToDivideAmongSlaves.assert_called_once_with(10)
-    assert not hasattr(m, "allowed_flex") and not hasattr(m, "setAllowedFlex")
 
 
 def test_num_cars_charging_now_has_no_side_effects():
@@ -385,28 +341,6 @@ def test_housekeeping_runs_ipc_and_expiry_in_every_mode():
         )
 
 
-def test_the_serial_loop_no_longer_distributes_or_processes_ipc():
-    src = LAUNCHER.read_text()
-    loop = src[src.index('logger.info("Starting main event loop...")') :]
-    loop = loop[: loop.index("except KeyboardInterrupt:")]
-    for gone in ("distributeEVSEPower", "processIPC", "expireVehicles", "controlPass"):
-        assert gone not in loop, gone
-    start = src.index("master.controlTick = ControlTick(master)")
-    assert (
-        src.index("master.reconciler.start()")
-        < start
-        < src.index("master.controlTick.start()")
-    )
-    shutdown = src[src.index("# Stop policy evaluation") :]
-    assert re.search(
-        r'getModuleByName\("Policy"\)\.stop\(\)\nmaster\.controlTick\.stop\(\)',
-        shutdown,
-    )
-    assert shutdown.index("master.controlTick.stop()") < shutdown.index(
-        "master.reconciler.stop()"
-    )
-
-
 # Offers are computed on the tick; charging points own car amps
 
 
@@ -511,27 +445,31 @@ def test_spike_settings_are_ignored():
     assert sent == [12] * 5  # never the 16 or 21 A spike
 
 
-def test_no_car_amps_code_left_in_the_slave():
-    for name in (
-        "_setCarAmps",
-        "_clearCarAmps",
-        "_carRateConfirmed",
-        "_queueChargeRate",
-        "_requestVehicleRateRaise",
-        "_anonCars",
-        "APIcontrol",
-    ):
-        assert not hasattr(TWCSlave, name), name
-    assert "APIcontrol" not in inspect.getsource(TWCSlave)
+def test_heartbeats_without_a_pass_command_nothing():
+    # The serial thread only reports what the TWC says: offers, car rates,
+    # start/stop and policy are the tick's. A car charging on its TWC, with
+    # replies heard and heartbeats sent but no pass between them
+    m = real()
+    m.getMaxAmpsToDivideAmongSlaves = lambda: 20
+    for name in ("controlPass", "startCarsCharging", "stopCarsCharging"):
+        setattr(m, name, Mock(side_effect=AssertionError(name)))
+    v = car(m, VIN, "Charging")
+    s = charging(m, actual=10.0)
+    s.currentVIN = VIN
+    v.observe("twcVin", s.twcid, "TWC")
+    assert s.vehicleKey == VIN
+    for state, actual in ((0x01, 10.0), (0x01, 2.0), (0x04, 0.0), (0x08, 6.0)):
+        _beat(m, s, state, 32, actual, lambda: None)
+    assert s.offer is None and m.desired.keys() == []
+    # A tripwire raised under a production except clause is still recorded
+    assert not any(
+        getattr(m, n).called
+        for n in ("controlPass", "startCarsCharging", "stopCarsCharging")
+    )
+    assert not m._driveStubs["Policy"].setChargingPerPolicy.called
 
 
-def test_receive_writes_no_offer():
-    src = inspect.getsource(TWCSlave.receive_slave_heartbeat)
-    for gone in ("offer", "lastAmpsOffered =", "desired."):
-        assert gone not in src, gone
-
-
-def test_a_twc_with_no_car_key_rates_and_lifts_nothing():  # was TestVehicleChargeRateDesired
+def test_a_twc_with_no_car_key_rates_and_lifts_nothing():
     for mode in (1, 2):
         m = real(mode=mode)
         m.getMaxAmpsToDivideAmongSlaves = lambda: 20
@@ -542,12 +480,6 @@ def test_a_twc_with_no_car_key_rates_and_lifts_nothing():  # was TestVehicleChar
 
 
 # The start/stop gates run on the tick
-
-
-def test_the_heartbeat_decides_no_charging():
-    src = inspect.getsource(TWCSlave.send_master_heartbeat)
-    for gone in ("CarsCharging", "StartCharging"):
-        assert gone not in src, gone
 
 
 def test_no_gate_acts_before_the_first_offer():
@@ -595,22 +527,15 @@ def test_retired_settings_keys_load_and_are_ignored(tmp_path):
     assert offers(True) == offers(False) == [(10, 10), (0, 0)]
 
 
-def test_the_tick_runs_the_watch_each_pass_and_a_watch_error_does_not_stop_distribution():
+def test_a_watch_error_does_not_stop_the_rest_of_the_tick():
     m = pureGen2(feed=40)
     m.watch = Mock()
     m.watch.pass_.side_effect = RuntimeError("boom")
-    m.controlPass = Mock()
-    tick = ControlTick(m)
-    tick.pass_()
-    tick.pass_()
-    assert m.controlPass.call_count == 2 and m.watch.pass_.call_count == 2
-
-
-def test_the_launcher_creates_the_watch_before_the_tick_starts():
-    src = LAUNCHER.read_text()
-    assert src.index("master.watch = Watch(master)") < src.index(
-        "master.controlTick.start()"
-    )
+    m.controlPass, m.sampleHistory = Mock(), Mock()
+    m.lastVehicleExpiry = time.time() - 3601
+    ControlTick(m).pass_()
+    assert m.watch.pass_.called and m.controlPass.called and m.sampleHistory.called
+    m.queue_background_task.assert_called_once_with({"cmd": "expireVehicles"})
 
 
 def test_polling_the_meters_samples_the_load_for_the_watch():

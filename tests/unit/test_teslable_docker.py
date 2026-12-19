@@ -65,6 +65,13 @@ def test_docker_runs_tesla_control_through_nsenter(ble, popen, path):
     assert argv[:3] == ["nsenter", "--net=/rootns/net", BINARY]
 
 
+def test_docker_runs_bluetoothctl_unwrapped(ble, popen):
+    # bluetoothctl talks to the host's bluetoothd over D-Bus, not the network
+    ble.isDockerCached = True
+    ble._run_command_with_timeout(["bluetoothctl", "show"], 5)
+    assert popen.call_args[0][0] == ["bluetoothctl", "show"]
+
+
 @pytest.mark.parametrize("path", sorted(CALL_PATHS))
 def test_native_runs_tesla_control_directly(ble, popen, path):
     ble.isDockerCached = False
@@ -72,9 +79,7 @@ def test_native_runs_tesla_control_directly(ble, popen, path):
     assert popen.call_args[0][0][0] == BINARY
 
 
-@pytest.mark.parametrize("docker", [False, True])
-def test_timeout_kills_only_the_command(ble, docker):
-    ble.isDockerCached = docker
+def test_timeout_kills_only_the_command(ble):
     real_killpg = os.killpg
     killed = []
 

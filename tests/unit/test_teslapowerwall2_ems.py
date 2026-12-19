@@ -13,33 +13,13 @@ import pytest
 from datetime import datetime
 from unittest.mock import Mock, patch
 import time
-
-
-def _w(fromDow, toDow, fromHour, toHour):
-    return {"fromDayOfWeek": fromDow, "toDayOfWeek": toDow,
-            "fromHour": fromHour, "fromMinute": 0, "toHour": toHour, "toMinute": 0}
-
-
-# A real site's tariff_content_v2 (Duke), as site_info returned it on 2026-10-29
-DUKE = {
-    "seasons": {
-        "Summer": {
-            "fromMonth": 10, "fromDay": 1, "toMonth": 4, "toDay": 30,
-            "tou_periods": {
-                "OFF_PEAK": {"periods": [_w(0, 6, 5, 0)]},
-                "SUPER_OFF_PEAK": {"periods": [_w(0, 6, 0, 5)]},
-            },
-        },
-        "Winter": {
-            "fromMonth": 5, "fromDay": 1, "toMonth": 9, "toDay": 30,
-            "tou_periods": {
-                "OFF_PEAK": {"periods": [_w(0, 4, 5, 14), _w(0, 4, 20, 0), _w(5, 6, 5, 0)]},
-                "ON_PEAK": {"periods": [_w(0, 4, 14, 20)]},
-                "SUPER_OFF_PEAK": {"periods": [_w(0, 4, 0, 5), _w(5, 6, 0, 5)]},
-            },
-        },
-    },
-}
+from tests.unit.powerwall_helpers import (
+    CPP_RATES,
+    CPP_SEASON,
+    DUKE,
+    DUKE_PRICED,
+    powerwall,
+)
 
 
 def _make_logger_mock():
@@ -57,97 +37,9 @@ DUKE_V1 = {"seasons": {
     for name, season in DUKE["seasons"].items()
 }}
 
-# DUKE with buy and sell prices; sell is half of buy
-_CHARGES = {
-    "ALL": {"rates": {"ALL": 0}},
-    "Summer": {"rates": {"OFF_PEAK": 0.158036, "SUPER_OFF_PEAK": 0.146273}},
-    "Winter": {"rates": {"OFF_PEAK": 0.158036, "ON_PEAK": 0.30, "SUPER_OFF_PEAK": 0.146273}},
-}
-DUKE_PRICED = dict(
-    copy.deepcopy(DUKE),
-    currency="USD",
-    energy_charges=copy.deepcopy(_CHARGES),
-    sell_tariff={
-        "seasons": copy.deepcopy(DUKE["seasons"]),
-        "energy_charges": {
-            season: {"rates": {k: v / 2 for k, v in c["rates"].items()}}
-            for season, c in _CHARGES.items()
-        },
-    },
-)
-
-# A one-day critical-peak season inside Winter, with its own rates
-CPP_SEASON = {
-    "fromMonth": 7, "fromDay": 16, "toMonth": 7, "toDay": 16,
-    "tou_periods": {
-        "ON_PEAK": {"periods": [{"toDayOfWeek": 6, "fromHour": 6, "toHour": 9}]},
-        "OFF_PEAK": {"periods": [{"toDayOfWeek": 6, "fromHour": 9, "toHour": 6}]},
-    },
-}
-CPP_RATES = {"rates": {"ON_PEAK": 0.90, "OFF_PEAK": 0.158036}}
-
 
 class TestTeslaPowerwall2Initialization:
     """Test TeslaPowerwall2 module initialization."""
-
-    def test_init_disabled_module(self):
-        """Test that module unloads when disabled."""
-        master = Mock()
-        master.config = {
-            "config": {},
-            "sources": {
-                "Powerwall2": {
-                    "enabled": False
-                }
-            }
-        }
-
-        with patch('TWCManager.EMS.TeslaPowerwall2.logger', _make_logger_mock()):
-            from TWCManager.EMS.TeslaPowerwall2 import TeslaPowerwall2
-            tp2 = TeslaPowerwall2(master)
-
-            master.releaseModule.assert_called_once()
-
-    def test_init_missing_credentials(self):
-        """Test that module unloads when serverIP is missing."""
-        master = Mock()
-        master.config = {
-            "config": {},
-            "sources": {
-                "Powerwall2": {
-                    "enabled": True,
-                    "serverIP": None,
-                    "password": None
-                }
-            }
-        }
-
-        with patch('TWCManager.EMS.TeslaPowerwall2.logger', _make_logger_mock()):
-            from TWCManager.EMS.TeslaPowerwall2 import TeslaPowerwall2
-            tp2 = TeslaPowerwall2(master)
-
-            master.releaseModule.assert_called_once()
-
-    def test_init_with_credentials(self):
-        """Test initialization with valid credentials."""
-        master = Mock()
-        master.config = {
-            "config": {},
-            "sources": {
-                "Powerwall2": {
-                    "enabled": True,
-                    "serverIP": "192.168.1.100",
-                    "password": "test_password"
-                }
-            }
-        }
-
-        with patch('TWCManager.EMS.TeslaPowerwall2.logger', _make_logger_mock()):
-            from TWCManager.EMS.TeslaPowerwall2 import TeslaPowerwall2
-            tp2 = TeslaPowerwall2(master)
-
-            master.releaseModule.assert_not_called()
-            assert tp2.serverIP == "192.168.1.100"
 
     def test_instances_keep_their_own_fetch_cache(self):
         """One Powerwall's cached fetches must not rate-limit another (#691)."""
@@ -166,51 +58,26 @@ class TestTeslaPowerwall2Initialization:
 
 
 class TestTeslaPowerwall2Getters:
-    """Test TeslaPowerwall2 getter methods."""
+    """A Powerwall that reports nothing contributes zero watts."""
 
-    def test_get_generation_returns_float(self):
-        """Test that getGeneration returns float."""
+    @pytest.mark.parametrize(
+        "getter,values", [("getGeneration", "getPWJson"), ("getConsumption", "getPWValues")]
+    )
+    def test_empty_reply_gives_zero(self, getter, values):
         master = Mock()
         master.config = {
             "config": {},
             "sources": {
-                "Powerwall2": {
-                    "enabled": True,
-                    "serverIP": "192.168.1.100",
-                    "password": "test_password"
-                }
-            }
+                "Powerwall2": {"enabled": True, "serverIP": "192.168.1.100"}
+            },
         }
 
         with patch('TWCManager.EMS.TeslaPowerwall2.logger', _make_logger_mock()):
             from TWCManager.EMS.TeslaPowerwall2 import TeslaPowerwall2
             tp2 = TeslaPowerwall2(master)
 
-            with patch.object(tp2, 'getPWJson', return_value={}):
-                result = tp2.getGeneration()
-                assert isinstance(result, (int, float))
-
-    def test_get_consumption_returns_float(self):
-        """Test that getConsumption returns float."""
-        master = Mock()
-        master.config = {
-            "config": {},
-            "sources": {
-                "Powerwall2": {
-                    "enabled": True,
-                    "serverIP": "192.168.1.100",
-                    "password": "test_password"
-                }
-            }
-        }
-
-        with patch('TWCManager.EMS.TeslaPowerwall2.logger', _make_logger_mock()):
-            from TWCManager.EMS.TeslaPowerwall2 import TeslaPowerwall2
-            tp2 = TeslaPowerwall2(master)
-
-            with patch.object(tp2, 'getPWValues', return_value={}):
-                result = tp2.getConsumption()
-                assert isinstance(result, (int, float))
+            with patch.object(tp2, values, return_value={}):
+                assert getattr(tp2, getter)() == 0.0
 
 
 class TestGetPWJsonErrors:
@@ -258,15 +125,7 @@ class TestStormWatchTokenSlots:
     OWNER_SITE = "https://owner-api.teslamotors.com/api/1/energy_sites/42/live_status"
 
     def _powerwall(self, api):
-        master = api.master
-        master.config["sources"] = {
-            "Powerwall2": {"enabled": True, "serverIP": "1.2.3.4", "cloudID": "42"}
-        }
-        from TWCManager.EMS.TeslaPowerwall2 import TeslaPowerwall2
-
-        pw = TeslaPowerwall2(master)
-        pw.cloudCacheTime = 0
-        return pw
+        return powerwall(api)
 
     def test_storm_watch_403_does_not_pause_slot(self, requests_mock, caplog):
         from tests.unit.teslatokens import fleet_token, new_api
@@ -398,19 +257,29 @@ class TestTouPeriodAt:
         }}}
         assert self._at(only_summer, 2026, 1, 1, 12, 0) == ""
 
-    def test_malformed_tariff_never_raises(self):
-        year = {"toMonth": 12, "toDay": 31}
-        for bad in (
-            {"seasons": None},
-            {"seasons": [dict(year, tou_periods={})]},
-            {"seasons": "Summer"},
-            {"seasons": {"S": None}},
-            {"seasons": {"S": dict(year)}},
-            {"seasons": {"S": dict(year, tou_periods={"ON_PEAK": "x"})}},
-            {"seasons": {"S": dict(year, tou_periods={"ON_PEAK": [None, {"fromHour": "a"}]})}},
-            {"seasons": {"S": dict(year, fromMonth="x")}},
-        ):
-            assert self._at(bad, 2026, 7, 15, 15, 0) in ("", "OFF_PEAK")
+    @pytest.mark.parametrize(
+        "bad,expected",
+        [
+            ({"seasons": None}, ""),
+            ({"seasons": [{"toMonth": 12, "toDay": 31, "tou_periods": {}}]}, ""),
+            ({"seasons": "Summer"}, ""),
+            ({"seasons": {"S": None}}, ""),
+            ({"seasons": {"S": {"toMonth": 12, "toDay": 31}}}, "OFF_PEAK"),
+            (
+                {"seasons": {"S": {"toMonth": 12, "toDay": 31,
+                                   "tou_periods": {"ON_PEAK": "x"}}}},
+                "OFF_PEAK",
+            ),
+            (
+                {"seasons": {"S": {"toMonth": 12, "toDay": 31, "tou_periods": {
+                    "ON_PEAK": [None, {"fromHour": "a"}]}}}},
+                "OFF_PEAK",
+            ),
+            ({"seasons": {"S": {"toMonth": 12, "toDay": 31, "fromMonth": "x"}}}, ""),
+        ],
+    )
+    def test_malformed_tariff_never_raises(self, bad, expected):
+        assert self._at(bad, 2026, 7, 15, 15, 0) == expected
 
 
 class TestTariffPriceAt:

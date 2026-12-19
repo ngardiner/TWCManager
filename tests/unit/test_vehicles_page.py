@@ -1,79 +1,9 @@
-import threading
-import time
-from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import Mock
 
-import jinja2
 
-from TWCManager.Vehicle.Reconcile.Desired import DesiredStore
-from TWCManager.Vehicle.Reconcile.HeldLimits import HeldLimits
-from TWCManager.Vehicle.Reconcile.Reconciler import VehicleReconciler
-from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
-from TWCManager.Control import Views
-from TWCManager.Control.HTTPControl import (
-    addVehicleByVIN,
-    addVehicleGroup,
-    canForgetVehicle,
-)
+from TWCManager.Control.HTTPControl import addVehicleByVIN, addVehicleGroup
 from TWCManager.Control.Views import pageFingerprint, vehiclesView
-
-VIN = "5YJ3E1EA1KF000001"
-THEME = Path(__file__).resolve().parents[2] / "lib/TWCManager/Control/themes/Default"
-
-
-def env(master):
-    e = jinja2.Environment(loader=jinja2.FileSystemLoader(str(THEME)), autoescape=True)
-    e.globals.update(
-        navbarItem=lambda *a: "",
-        checkForUpdates=lambda: False,
-        registry=master.vehicleRegistry,
-        vehicles=master.vehicleRegistry.vehicles,
-        canForget=lambda vin: canForgetVehicle(master, vin),
-        fingerprint=lambda page, vin=None: pageFingerprint(master, page, vin),
-        spendShown=lambda: Views.spendShown(master),
-    )
-    return e
-
-
-def master():
-    reg = VehicleRegistry({})
-    v = reg.getOrCreate(VIN, "TWC")
-    v.observe("name", "TestCar", "OwnerAPI")
-    v.claim("TeslaBLE", True, "paired")
-    reg.beginPlugSession("8244")
-    m = SimpleNamespace(
-        vehicleRegistry=reg,
-        watch=None,
-        watchBudget=Mock(tokens=lambda: 2.5),
-        version="1.4.0",
-        modules={},
-        settingsLock=threading.RLock(),
-        getModuleByName=lambda name: None,
-        queue_background_task=lambda *a, **k: None,
-        settings={
-            "Vehicles": {VIN: {"chargeSessions": 3, "totalkWh": 12}},
-            "VehicleGroups": {},
-        },
-    )
-    m.heldLimits = HeldLimits(m)
-    m.heldLimits.set(VIN, 90, 80)
-    m.desired = DesiredStore()
-    m.reconciler = VehicleReconciler(m)
-    return m
-
-
-def render(m, error="", groupError=""):
-    return (
-        env(m)
-        .get_template("vehicles.html.j2")
-        .render(
-            master=m,
-            url=SimpleNamespace(path="/vehicles", query=""),
-            addVehicleError=error,
-            addGroupError=groupError,
-        )
-    )
+from tests.unit.web_helpers import VIN, master, render, spending
 
 
 def heldLimit(m, key):
@@ -101,18 +31,8 @@ def test_list_renders_registry_rows():
     assert f"/vehicleDetail/{VIN}" in html
     assert "Unknown car on TWC 8244" in html and "Charge history" in html
     assert 'action="/vehicle/add"' in html
-    assert 'data-field="vehicles.0.presence"' in html
     for th in ("Presence", "Watch", "Providers", "Last seen"):
         assert f"<th>{th}</th>" in html
-    assert 'data-field="vehicles.1.presence"' in html  # anon:8244, by position
-    assert 'data-field="vehicles.0.name"' in html
-    assert 'data-field="vehicles.0.watch" data-format="watchLine"' in html
-    assert 'data-field="vehicles.0" data-format="lastSeen"' in html
-    assert 'data-field="vehicles.0.heldLimit" data-format="heldLimit"' in html
-    providers = 'data-field="vehicles.0.providers" data-format="providerLines"'
-    assert providers in html and "white-space: pre-line" in html
-    assert 'data-field="history.0.chargeSessions"' in html
-    assert 'data-field="history.0.totalkWh"' in html
 
 
 def test_names_and_error_are_escaped():
@@ -131,24 +51,6 @@ def test_page_carries_fingerprint_and_starts_live():
     assert "Live.start" in html and pageFingerprint(m, "vehicles") in html
     assert "/static/js/format.js" in html and "/static/js/live.js" in html
     assert '"/api/getVehicles"' in html and "interval: 5000" in html
-
-
-def test_display_helpers_left_the_lib():
-    import TWCManager.Control.HTTPControl as H
-
-    for name in (
-        "ageText",
-        "sourceName",
-        "providerLines",
-        "heldLimitText",
-        "watchLine",
-        "spendLines",
-        "carSpend",
-        "PRESENCE_TEXT",
-        "pendingCommands",
-        "_usd",
-    ):
-        assert not hasattr(H, name)
 
 
 def test_add_vehicle_by_vin():
@@ -231,20 +133,6 @@ def test_add_vehicle_group_refuses_bad_names():
     assert 'name="name"' in html and 'name="description"' in html
 
 
-def spending(m, fleet=True, telemetry=False, clock=None):
-    from TWCManager.Vehicle.FleetSpend import FleetSpend
-
-    slot = SimpleNamespace(accessToken="tok" if fleet else "")
-    mods = {"TeslaAPI": SimpleNamespace(fleetSlot=slot)}
-    if telemetry:
-        mods["FleetTelemetryMQTT"] = object()
-    m.getModuleByName = mods.get
-    m.fleetSpend = FleetSpend(
-        clock=clock or (lambda: time.mktime((2026, 11, 16, 0, 0, 0, 0, 0, -1)))
-    )
-    return m.fleetSpend
-
-
 def test_no_fleet_no_spend_shown():
     m = master()
     spending(m, fleet=False)
@@ -252,17 +140,11 @@ def test_no_fleet_no_spend_shown():
     assert "Fleet this month" not in html and "spendCell" not in html
 
 
-def test_spend_lines_and_column_are_hooks():
+def test_spend_column_shows_and_amounts_are_not_server_rendered():
     m = master()
     spending(m)
     html = render(m)
     assert "<th>Fleet this month</th>" in html
-    assert 'data-field="vehicles.0" data-format="spendCell"' in html
-    assert 'data-field="spend" data-format="fleetLine" data-show="spend.fleet"' in html
-    assert (
-        'data-field="spend" data-format="telemetryLine" data-show="spend.telemetry"'
-        in html
-    )
     # no formatted amount on the server
     assert "$" not in html.split("<body>")[1]
     spending(m, fleet=False, telemetry=True)

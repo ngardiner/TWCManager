@@ -4,8 +4,10 @@ import threading
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 from TWCManager.Vehicle.Reconcile.HeldLimits import HeldLimit, HeldLimits
-from tests.unit.test_gen2twc_provider import CONFIG, make, VIN
+from tests.unit.gen2_helpers import CONFIG, make, VIN
 from TWCManager.TWCMaster import TWCMaster
 
 VIN2 = "5YJ3E1EA1KF000002"
@@ -233,15 +235,6 @@ def test_migration_swaps_under_the_lock():
 # Keys and the interim wrappers
 
 
-def test_resolving_keeps_an_existing_vin_entry():
-    m, s = make()
-    m.settings["chargeLimits"] = {VIN: [70, 55], "777": [90, 60]}
-    m.heldLimits.load()
-    m.heldLimits.resolveLegacyIds({777: VIN})
-    assert m.heldLimits.get(VIN) == HeldLimit(70, 55)
-    assert m.settings["chargeLimits"] == {VIN: [70, 55]}
-
-
 def test_resolving_replaces_a_malformed_vin_entry():  # slim Task 11 re-review nit
     m, s = make()
     m.settings["chargeLimits"] = {"777": [90, 60]}
@@ -264,41 +257,58 @@ def test_store_works_before_load_and_on_a_bare_master():
 
 
 def test_teslaapi_listing_without_a_store_is_harmless():
-    from tests.unit.test_teslaapi_registry import api_with_registry
+    from tests.unit.teslaapi_helpers import api_with_registry
 
     api, reg = api_with_registry()
     api.addVehicle({"id": 1, "vin": VIN, "display_name": "C"})
     assert reg.get(VIN) is not None
 
 
-def test_nothing_held_is_no_entry():
+@pytest.mark.parametrize("held", [-1, 0, None])
+def test_nothing_held_is_no_entry(held):
     m, s = make()
-    for held in (-1, 0, None):
-        m.heldLimits.set(VIN, 80, 50)
-        m.heldLimits.set(VIN, 80, held)
-        assert VIN not in m.settings["chargeLimits"] and m.heldLimits.get(VIN) is None
+    m.heldLimits.set(VIN, 80, 50)
+    m.heldLimits.set(VIN, 80, held)
+    assert VIN not in m.settings["chargeLimits"] and m.heldLimits.get(VIN) is None
 
 
-def test_out_of_range_held_is_dropped_with_a_warning(caplog):
+# A stored entry that is not a usable hold: dropped on load, with the reason
+# logged unless it simply holds nothing
+DROPPED_ON_LOAD = [
+    ([80, 30], "out of range"),
+    ([80, 101], "out of range"),
+    ([80, 50.5], "out of range"),
+    ([80, "50"], "out of range"),
+    (["80", 50], "malformed"),
+    ([None, 50], "malformed"),
+    ([80.5, 50], "malformed"),
+    ([True, 50], "malformed"),
+    ([80], "malformed"),
+    ([80, -1], None),
+    ([80, 0], None),
+    ([80, None], None),
+    (70, None),
+]
+
+
+@pytest.mark.parametrize("entry, why", DROPPED_ON_LOAD)
+def test_unusable_entries_are_dropped_on_load(entry, why, caplog):
     m, s = make()
-    m.settings["chargeLimits"] = {VIN: [80, 30], VIN2: [80, 101], VIN3: [80, 50]}
+    m.settings["chargeLimits"] = {VIN: entry, VIN3: [80, 50]}
     with caplog.at_level(logging.WARNING):
         m.heldLimits.load()
-    assert m.heldLimits.get(VIN) is None and m.heldLimits.get(VIN2) is None
+    assert m.heldLimits.get(VIN) is None
+    assert m.heldLimits.get(VIN3) == HeldLimit(80, 50)
     assert m.settings["chargeLimits"] == {VIN3: [80, 50]}
     warned = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
-    assert len(warned) == 2 and all("out of range" in w for w in warned)
+    assert len(warned) == (why is not None) and all(why in w for w in warned)
 
 
-def test_invalid_outside_is_dropped(caplog):
+def test_a_malformed_entry_written_after_load_reads_as_nothing():
     m, s = make()
-    m.settings["chargeLimits"] = {VIN: ["80", 50], VIN2: [None, 50], VIN3: [80, 50]}
-    with caplog.at_level(logging.WARNING):
-        m.heldLimits.load()
-    assert m.heldLimits.get(VIN) is None and m.heldLimits.get(VIN2) is None
-    assert m.heldLimits.get(VIN3) == HeldLimit(80, 50)
-    warned = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
-    assert len(warned) == 2 and all("malformed" in w for w in warned)
+    m.heldLimits.load()
+    m.settings.setdefault("chargeLimits", {})[VIN3] = [80.5, 60]
+    assert m.heldLimits.get(VIN3) is None
 
 
 def test_case_collision_warns_naming_both_keys(caplog):
@@ -341,18 +351,6 @@ def test_integral_floats_read_as_ints():
     assert type(m.heldLimits.get(VIN).outside) is int
 
 
-def test_non_integral_floats_are_invalid(caplog):
-    m, s = make()
-    m.settings["chargeLimits"] = {VIN: [80.5, 50], VIN2: [80, 50.5]}
-    with caplog.at_level(logging.WARNING):
-        m.heldLimits.load()
-    # an invalid outside or held value drops the entry, with a warning
-    assert m.heldLimits.get(VIN) is None and m.heldLimits.get(VIN2) is None
-    assert len([r for r in caplog.records if r.levelno == logging.WARNING]) == 2
-    m.settings.setdefault("chargeLimits", {})[VIN3] = [80.5, 60]
-    assert m.heldLimits.get(VIN3) is None
-
-
 def test_set_rounds_finite_numbers():
     # limitOverride's minBatteryLevelAtHome - 1 from a fractional batteryLevel
     m, s = make()
@@ -387,7 +385,7 @@ def test_listing_before_load_is_resolved_on_the_next_check(tmp_path, requests_mo
     # TeslaMate token sync and retained telemetry can list cars before
     # loadSettings runs: the next token refresh resolves (free calls only)
     from tests.unit.teslatokens import FLEET_NA_URL, fleet_token
-    from tests.unit.test_teslaapi_registry import api_with_registry
+    from tests.unit.teslaapi_helpers import api_with_registry
 
     m = fileMaster(tmp_path, {"chargeLimits": {"1492931337": [75, 60]}})
     api, reg = api_with_registry()

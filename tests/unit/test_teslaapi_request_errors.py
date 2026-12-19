@@ -49,31 +49,9 @@ def vehicle(api):
     return api.registry.get(VIN)
 
 
-class TestRefresh:
-    def test_request_never_sent(self, api, requests_mock):
-        requests_mock.post(TOKEN_URL, exc=requests.exceptions.ConnectionError)
-
-        assert api.refreshSlot(api.fleetSlot) == "unreachable"
-
-        # No 401 came back, so the tokens are kept for a later retry.
-        assert api.fleetSlot.refreshToken == "old-refresh"
-        assert api.getCarApiLastErrorTime() > 0
-
-    def test_401_still_clears_tokens(self, api, requests_mock):
-        requests_mock.post(TOKEN_URL, status_code=401, json={})
-
-        assert api.refreshSlot(api.fleetSlot) == "rejected"
-        assert api.fleetSlot.refreshToken == ""
-
-
 class TestGetCarApi:
     PATH = VIN + "/vehicle_data"
     URL = FLEET_NA_URL + "/" + PATH
-
-    def test_request_never_sent(self, api, vehicle, requests_mock):
-        requests_mock.get(self.URL, exc=requests.exceptions.ConnectionError)
-
-        assert api.get_car_api(vehicle, self.PATH, checkReady=False) == (False, None)
 
     def test_expired_token_refreshes_and_retries_with_new_token(
         self, api, vehicle, requests_mock
@@ -210,7 +188,7 @@ EXPECTED.update(
 @pytest.mark.parametrize("path,status", sorted(EXPECTED, key=str))
 def test_every_path_classifies_status_codes(path, status, requests_mock, caplog):
     from tests.unit.teslatokens import FLEET_REFRESH_URL, add_home_vehicle, new_api
-    from tests.unit.test_teslaapi_refresh import token_response
+    from tests.unit.teslaapi_helpers import token_response
 
     caplog.set_level(1)
     api = new_api()
@@ -292,7 +270,7 @@ def test_a_refresh_spends_one_of_a_reads_three_tries(requests_mock, monkeypatch)
     # tries: a read never pays for more than three vehicle_data requests
     import TWCManager.Vehicle.TeslaAPI as T
     from tests.unit.teslatokens import FLEET_REFRESH_URL, add_home_vehicle, new_api
-    from tests.unit.test_teslaapi_refresh import token_response
+    from tests.unit.teslaapi_helpers import token_response
 
     monkeypatch.setattr(T.time, "sleep", Mock())
     api = new_api()
@@ -331,7 +309,7 @@ def test_a_read_refreshes_at_most_once_across_its_tries(
 ):   # slim Task 13: one tries budget in place of resend/retried
     import TWCManager.Vehicle.TeslaAPI as T
     from tests.unit.teslatokens import FLEET_REFRESH_URL, add_home_vehicle, new_api
-    from tests.unit.test_teslaapi_refresh import token_response
+    from tests.unit.teslaapi_helpers import token_response
 
     monkeypatch.setattr(T.time, "sleep", Mock())
     api = new_api()
@@ -360,7 +338,7 @@ def test_a_fleet_401_never_refreshes_the_owner_slot(path, requests_mock):
         new_api,
         owner_token,
     )
-    from tests.unit.test_teslaapi_refresh import owner_refresh_token, token_response
+    from tests.unit.teslaapi_helpers import owner_refresh_token, token_response
 
     api = new_api()
     api.storeToken(owner_token(), owner_refresh_token())

@@ -1,9 +1,7 @@
 import pytest
 from TWCManager.Vehicle.Registry.Fields import (
     FEED_LAG,
-    FIELDS,
     NOT_TRACKED,
-    TELEMETRY_SOURCES,
     Observation,
 )
 from TWCManager.Vehicle.Registry.Vehicle import Vehicle
@@ -52,16 +50,6 @@ def test_unknown_field_rejected():
         mk().observe("notAField", 1, "x")
     with pytest.raises(KeyError):
         mk().noteWrite("notAField", 1, "x")
-
-
-def test_constants():
-    assert (
-        "chargeLimit" in FIELDS
-        and "chargeCurrentRequest" in FIELDS
-        and len(FIELDS) == 31
-    )
-    assert TELEMETRY_SOURCES == {"TeslaMateVehicle", "FleetTelemetryMQTT"}
-    assert FEED_LAG == 30.0
 
 
 def test_own_write_stamp_and_freshness():

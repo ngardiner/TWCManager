@@ -20,7 +20,7 @@ tests/
 ├── integration/                   # Integration tests
 │   ├── test_api_endpoints.py     # API endpoint tests
 │   ├── test_multislave_scenarios.py
-│   ├── test_error_handling.py
+│   ├── test_api_validation.py    # What each POST endpoint accepts and rejects
 │   ├── test_vehicle_integration.py
 │   ├── test_performance_benchmarks.py
 │   ├── test_stress_scenarios.py
@@ -196,10 +196,8 @@ class TestNewEMSInitialization:
    - Load sharing
    - State management
 
-3. **Error Handling** (`test_error_handling.py`)
-   - Network errors
-   - Input validation
-   - System resilience
+3. **API Validation** (`test_api_validation.py`)
+   - One row per accept/reject branch of each POST endpoint, with its status code
 
 4. **Vehicle Integration** (`test_vehicle_integration.py`)
    - Vehicle detection

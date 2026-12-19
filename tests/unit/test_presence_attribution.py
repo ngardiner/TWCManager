@@ -5,10 +5,12 @@ otherwise; a reached car answered BLE, a plugged one read its charge state
 over BLE.
 """
 
+import pytest
+
 from TWCManager.Vehicle import Presence as P
 from tests.unit.reconcile_helpers import placeAt
-from tests.unit.test_presence import VIN2, home, later
-from tests.unit.test_limit_reconciler import VIN
+from tests.unit.presence_helpers import VIN2, home, later
+from tests.unit.gen2_helpers import VIN
 
 
 def cars():
@@ -37,8 +39,30 @@ def pick(m, offered=47, actual=0):
     return v and v.vin
 
 
-def test_tolerance_is_one_amp():
-    assert P.PILOT_MATCH_TOLERANCE == 1 and P.PLUGGED_JUST_NOW == 120
+@pytest.mark.parametrize(
+    "pilot, winner",
+    [(48.0, VIN), (46.0, VIN), (48.01, VIN2), (45.99, VIN2)],  # offered 47 A
+)
+def test_pilot_match_tolerance_is_one_amp(pilot, winner):
+    # A pilot further than 1 A from the offer rules the car out, so the
+    # reached car wins instead
+    m, a, b, c = cars()
+    plugged(a, pilot=pilot)
+    reach(b)
+    assert pick(m) == winner
+
+
+@pytest.mark.parametrize(
+    "seconds_ago, winner",
+    [(119, VIN), (121, VIN2)],
+)
+def test_plugged_just_now_lasts_two_minutes(seconds_ago, winner):
+    # A plug seen just now claims the point outright; an older one is only
+    # a plugged car, and the reached car wins
+    m, a, b, c = cars()
+    a.observe("pluggedIn", True, "FleetAPI", at=m.vehicleRegistry.now() - seconds_ago)
+    reach(b)
+    assert pick(m) == winner
 
 
 def test_single_candidate_inside_radius_wins():

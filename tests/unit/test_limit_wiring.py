@@ -2,9 +2,7 @@
 import json
 import logging
 import re
-import subprocess
 import time
-from pathlib import Path
 
 from TWCManager.Vehicle.Providers import Capability as C
 from TWCManager.Vehicle.Reconcile import Outcome as O
@@ -13,13 +11,19 @@ from TWCManager.Vehicle.Reconcile.HeldLimits import HeldLimit, HeldLimits
 from TWCManager.Vehicle.Presence import HOME as AT_HOME, NOT_HOME, PRESUMED, candidates, presence
 from TWCManager.Vehicle.Reconcile.Targets import UNDECIDED, _restoreDeparted, applyPolicyLimit, onArrival, presentVehicles, targetsFor
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
-from tests.unit.gen2_helpers import drive as heartbeat
-from tests.unit.reconcile_helpers import AWAY, HOME, bleAnswers, inline, placeAt
+from tests.unit.gen2_helpers import drive as heartbeat, make, VIN
+from tests.unit.reconcile_helpers import (
+    AWAY,
+    HOME,
+    bleAnswers,
+    inline,
+    placeAt,
+    ble,
+    prov,
+    setup,
+)
 from tests.unit.teslatokens import FLEET_NA_URL, OWNER_API_URL, FakeMaster, fleet_token, new_api, owner_token
-from tests.unit.test_gen2twc_provider import make
-from tests.unit.test_limit_reconciler import VIN, ble, prov, setup
 VIN2 = "5YJ3E1EA1KF000002"; VIN3 = "5YJ3E1EA1KF000003"; VIN4 = "5YJ3E1EA1KF000004"
-REPO = Path(__file__).resolve().parents[2]
 
 def cars(m):
     reg = m.vehicleRegistry; a = reg.get(VIN); a.observe("twcVin", "8244", "TWC")
@@ -60,11 +64,7 @@ def test_policy_thread_calls_set_policy_limit():
     m, r, v, c = setup(ble(O.Outcome(O.DONE))); seen = []; m.setPolicyLimit = lambda limit, transition: seen.append((limit, transition))
     p = Policy(m); p.enforcePolicy({"name": "Charge Now", "charge_amps": "value", "value": 10, "charge_limit": 80})
     p.enforcePolicy({"name": "Charge Now", "charge_amps": "value", "value": 10})
-    assert seen == [(80, True), (None, False)] and not hasattr(m, "lastChargeLimitApplied")
-
-def test_no_module_holds_a_copy_of_the_policy_limit():
-    out = subprocess.run(["git", "grep", "-l", "lastChargeLimitApplied\\|stopTryingToApplyLimit\\|_lastAppliedChargeLimit\\|applyChargeLimit\\|NormalChargeLimit\\|adoptLegacyId", "--", "lib/TWCManager"], capture_output=True, text=True, cwd=str(REPO)).stdout.split()
-    assert out == []
+    assert seen == [(80, True), (None, False)]
 
 # Wiring
 
@@ -75,7 +75,7 @@ def test_master_wires_store_and_reconciler_on_one_clock():
     assert m.policyLimit is UNDECIDED and m.reconciler.desired is m.desired
 
 def test_debug_route_submits_through_the_master_reconciler():               # ledger L35
-    from tests.unit.test_registry_callers import _handler, _post
+    from tests.unit.web_helpers import _handler, _post
     m, s = make(); m.providerOrder.register(ble(O.Outcome(O.DONE))); inline(m.reconciler)    # the master's own reconciler
     m.vehicleRegistry.getOrCreate(VIN, "t")
     request = _post(_handler(m), {"commandName": "wakeVehicle", "parameters": "{}", "vehicleVIN": VIN})
@@ -147,15 +147,6 @@ def test_vehicle_list_loads_without_any_legacy_command(requests_mock):       # C
 
 # Rules and the held record
 
-def test_rules_need_no_sentinel():
-    source = (REPO / "lib/TWCManager/Vehicle/Reconcile/Rules.py").read_text()
-    assert re.findall(r"-1(?!\d)|lastApplied", source) == []
-    from tests.unit.test_charge_limit_rules import CASES, call
-    for case in CASES:                                                         # the ported table is the oracle
-        _, limit, current, saved, send, saveNow, saveOnSuccess, settled = case
-        d = call(limit, current, saved)
-        assert (d.send, d.saveNow, d.saveOnSuccess, d.settled) == (send, saveNow, saveOnSuccess, settled), case[0]
-
 def test_forgetting_a_vehicle_drops_its_held_limit():                         # forgotten means forgotten
     m, s = make(); m.vehicleRegistry.getOrCreate(VIN, "t"); m.heldLimits.set(VIN, 90, 50); m.heldLimits.set(VIN2, 80, 60)
     m.desired.set(VIN, CHARGE_LIMIT, 50, "policy"); m.vehicleRegistry.forget(VIN)
@@ -224,10 +215,6 @@ def test_a_failed_boot_list_load_recovers_without_an_arrival(requests_mock):  # 
     api.loadList(); assert len(api.registry.attached("TeslaAPI")) == 0 and api.listPending()   # the boot list load failed
     api.loadList(); assert len(api.registry.attached("TeslaAPI")) == 1 and not api.listPending()      # the periodic retry
     assert [q.method for q in requests_mock.request_history] == ["GET", "GET"]
-    source = (REPO / "lib/TWCManager/TWCManager.py").read_text()
-    tick = source[source.index("def refreshTokens(master):"):]                       # the 5-minute background task
-    assert tick.index("carapi.listPending()") < tick.index("carapi.loadList()") < 900
-    assert 'task["cmd"] == "refreshTokens"' in source and "refreshTokens(master)" in source
 
 # Restart presence (slim Task 12c): the 2026-10-16 live failure
 

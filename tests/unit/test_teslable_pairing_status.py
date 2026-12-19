@@ -4,37 +4,17 @@ import threading
 import time
 import pytest
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
-from TWCManager.Vehicle.Reconcile.Reconciler import VehicleReconciler
 from TWCManager.Vehicle.Reconcile.Run import entryKey
 from TWCManager.Vehicle.TeslaBLE import TeslaBLE
 from tests.unit.reconcile_helpers import entries, runPending
 from tests.unit.vehicle_helpers import commands
+from tests.unit.ble_helpers import VIN, make, scanner
 
-VIN = "5YJ3E1EA1KF000001"
 # What tesla-control prints once the car has taken an add-key request
 SENT = (
     b"Sent add-key request to %s. Confirm by tapping NFC card on center console.\n"
     % VIN.encode()
 )
-
-
-def make():
-    reg = VehicleRegistry({})
-    master = Mock()
-    master.vehicleRegistry = reg
-    master.settings = {"Vehicles": {VIN: {"privKey": "x"}}}
-    master.settingsLock = threading.RLock()
-    master.config = {
-        "config": {"teslaControlPath": "/bin/true"},
-        "vehicle": {"teslaBLE": {"enabled": True}},
-    }
-    with patch.object(TeslaBLE, "_start_dbus_session"), patch.object(
-        TeslaBLE, "_cleanup_stale_pipe"
-    ):
-        ble = TeslaBLE(master)
-    ble.sendPrivateKey = Mock(return_value=True)
-    ble._ensure_pipe_closed = Mock()
-    return ble, reg, master
 
 
 def test_pairing_then_proof_makes_paired_and_managed():
@@ -254,8 +234,6 @@ def test_removed_retry_config_keys_are_ignored():
         ble = TeslaBLE(master)
     ble.sendPrivateKey = Mock(return_value=True)
     ble._ensure_pipe_closed = Mock()
-    for name in ("maxRetries", "retryDelay", "circuit_breaker", "retry_stats"):
-        assert not hasattr(ble, name)
     ble._run_command_with_timeout = Mock(return_value=(None, None, None))
     with patch("TWCManager.Vehicle.TeslaBLE.time.sleep") as sleep:
         for _ in range(3):  # a breaker at threshold 1 would stop the later sends
@@ -542,16 +520,6 @@ def test_pairing_failure_keeps_an_unproven_claim():
 # Task 17: range scan and page labels
 
 
-def scanner(**kw):
-    ble, reg, master = make()
-    ble.isDockerCached = False
-    # A BLE worker that runs only when a test drains or starts it
-    master.reconciler = VehicleReconciler(master)
-    # The readiness check found a powered adapter
-    ble._scanBlocked, ble._scanCheckAt = None, time.time()
-    return ble, reg, master
-
-
 def test_local_name_matches_tesla_control():
     assert TeslaBLE.bleLocalName("5YJ3E1EA1KF000001") == "Sa3b631dfdbc5cf49C"
     assert TeslaBLE.bleLocalName("5yj3e1ea1kf000001") == "Sa3b631dfdbc5cf49C"
@@ -753,19 +721,6 @@ def test_an_unchecked_result_is_retried_after_ten_minutes():
     with patch("TWCManager.Vehicle.TeslaBLE.time.time", return_value=start + 600):
         assert ble.canScan() is False
     submit.assert_called_once()
-
-
-def test_docker_tesla_control_runs_under_nsenter_in_its_own_group():
-    ble, reg, master = scanner()
-    ble.isDockerCached = True
-    with patch("TWCManager.Vehicle.TeslaBLE.subprocess.Popen") as popen:
-        popen.return_value.communicate.return_value = (b"", b"")
-        ble._run_command_with_timeout([ble.binaryPath, "-ble", "x"], 5)
-        ble._run_command_with_timeout(["bluetoothctl", "show"], 5)
-    (tc, _), (bt, _) = [(c.args[0], c) for c in popen.call_args_list]
-    assert tc == ["nsenter", "--net=/rootns/net", ble.binaryPath, "-ble", "x"]
-    assert bt == ["bluetoothctl", "show"]
-    assert all(c.kwargs["preexec_fn"] is not None for c in popen.call_args_list)
 
 
 def test_never_scanned_is_range_unknown():

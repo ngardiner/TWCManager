@@ -2,9 +2,17 @@ import pytest
 
 from TWCManager.Vehicle.Presence import NOT_HOME, presence
 from TWCManager.Vehicle.Watch import HOME_CHARGING, LoadStep, Watch, situation
-from tests.unit.reconcile_helpers import AWAY, HOME, bleAnswers, bleReads, placeAt, runPending
-from tests.unit.test_limit_reconciler import VIN, setup
-from tests.unit.test_presence import VIN2, VIN3
+from tests.unit.reconcile_helpers import (
+    AWAY,
+    HOME,
+    bleAnswers,
+    bleReads,
+    placeAt,
+    runPending,
+    setup,
+)
+from tests.unit.gen2_helpers import VIN
+from tests.unit.presence_helpers import VIN2, VIN3
 
 
 def test_a_step_held_for_two_samples_is_reported_once():
@@ -163,7 +171,7 @@ def test_without_the_ledger_a_fleet_only_car_is_left_out_and_a_ble_car_kept():
 
 
 def fleetStep(requests_mock, state="online"):
-    from tests.unit.test_watch_poll import start
+    from tests.unit.watch_helpers import start
     m, r, v, c, w, saved, car = start(requests_mock, state=state); m.setConsumption("t", 500); w.loadSample()
     return m, r, v, c, w, car
 
@@ -173,8 +181,8 @@ def test_an_up_step_suspects_an_awake_fleet_only_car_from_the_steps_first_sample
     assert w._suspect[VIN] == (T, T)                                                       # since, and the step's own time
 
 def test_an_up_step_asks_an_asleep_car_online_and_suspects_it_only_if_awake(requests_mock):
-    from tests.unit.test_command_path_parity import counts
-    from tests.unit.test_watch import later
+    from tests.unit.command_helpers import counts
+    from tests.unit.watch_helpers import later
     m, r, v, c, w, car = fleetStep(requests_mock, state="asleep"); later(m, v, c, 300); n = counts(requests_mock)["free"]
     step(m, w, c, 500, 5300); w.pass_(); runPending(r.cloud)                              # at the next pass, off its cadence
     assert counts(requests_mock)["free"] == n + 1 and VIN not in w._suspect               # still asleep

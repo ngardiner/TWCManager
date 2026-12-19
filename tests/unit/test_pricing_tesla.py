@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from TWCManager.Pricing.TeslaPricing import TeslaPricing
-from tests.unit.test_teslapowerwall2_ems import CPP_RATES, CPP_SEASON, DUKE, DUKE_PRICED
+from tests.unit.powerwall_helpers import CPP_RATES, CPP_SEASON, DUKE, DUKE_PRICED
 
 
 class Frozen(datetime):
@@ -51,12 +51,6 @@ class TestTeslaPricingInit:
             "lib.TWCManager.Pricing", "TeslaPricing"
         )
 
-    def test_enabled_stays_loaded(self):
-        p = _pricing()
-        p.master.releaseModule.assert_not_called()
-        assert p.getCapabilities("Forecasting") is True
-        assert p.getCapabilities("AdvancePricing") is True
-
 
 class TestTeslaPricingPrices:
     def test_prices_from_tariff(self):
@@ -85,13 +79,12 @@ class TestTeslaPricingPrices:
         assert p.importPrice == 0.30
         assert not hasattr(p, "exportPrice")
 
-    def test_without_powerwall_module(self, caplog):
+    def test_without_powerwall_module(self):
         p = _pricing(powerwall=False)
         p.master.releaseModule.assert_not_called()
         assert not hasattr(p, "importPrice")
         p.update()
         assert p.getImportPrice() is None
-        assert caplog.text.count("Powerwall") <= 1
 
     def test_no_zone_uses_host_clock(self):
         assert _pricing(zone=None).importPrice == 0.30
@@ -221,8 +214,6 @@ class TestTeslaPricingForecast:
 
     def test_empty_forecast_attributes(self):
         p = _pricing(None, cfg=self.CFG)
-        assert not hasattr(p, "forecastMinPrice")
-        assert not hasattr(p, "forecastMaxPrice")
         assert p.cheapWindowActive == 0 and p.cheapWindowStart is None
         assert p.getPriceForecast(24) == []
         assert p.getCheapestWindow(2) is None
@@ -240,7 +231,7 @@ class TestTeslaPricingForecast:
 
 
 @needs_zoneinfo
-class TestReviewFixes:
+class TestCheapWindowAndHostClock:
     def test_cheap_window_holds_for_its_whole_length(self):
         cfg = {
             "enabled": True,

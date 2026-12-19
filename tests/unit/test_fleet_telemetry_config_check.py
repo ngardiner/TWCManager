@@ -9,7 +9,7 @@ import pytest
 import requests
 
 from tests.unit.teslatokens import FLEET_NA_URL, fleet_token
-from tests.unit.test_twcmanager import _launcher_function
+from tests.unit.twcmanager_helpers import _launcher_function
 import TWCManager.Vehicle.FleetTelemetryMQTT as FleetTelemetryMQTTModule
 from TWCManager.Vehicle.FleetTelemetryMQTT import FleetTelemetryMQTT
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry

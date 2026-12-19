@@ -12,9 +12,8 @@ from TWCManager.Vehicle.Reconcile import Outcome as O
 from TWCManager.Vehicle.Reconcile.Desired import CHARGE_LIMIT
 from TWCManager.Vehicle.TeslaBLE import TeslaBLE
 from TWCManager.Vehicle.Watch import Watch, notWatched
-from tests.unit.test_command_path_parity import (
+from tests.unit.command_helpers import (
     TM,
-    VIN,
     FleetCar,
     bleCommands,
     commands,
@@ -22,11 +21,11 @@ from tests.unit.test_command_path_parity import (
     install,
     paid,
     passes,
-    quiet,  # noqa: F401  (autouse: no real sleeps, unanswered URLs counted)
+    quiet,
     realBle,
 )
-from tests.unit.reconcile_helpers import AWAY, placeAt, runPending
-from tests.unit.test_limit_reconciler import setup
+from tests.unit.gen2_helpers import VIN
+from tests.unit.reconcile_helpers import AWAY, placeAt, runPending, setup
 
 # body-controller-state's answer, as the live box's tesla-control prints it
 ASLEEP = (
@@ -303,7 +302,7 @@ def test_a_ble_install_asks_the_cloud_only_for_a_held_fleet_command(
 def test_a_cloud_command_with_no_online_check_holds_for_a_car_known_asleep(
     requests_mock,
 ):
-    from tests.unit.test_command_path_parity import realHa
+    from tests.unit.command_helpers import realHa
 
     m, r, v, c, api = install()
     realHa(m, requests_mock, (VIN, {"charge_limit_number": "number.limit"}))
@@ -454,7 +453,7 @@ def test_the_ping_reads_the_sleep_status(out, state):
 
 def test_the_fleet_feed_compares_with_its_own_state_not_a_sleep_check():
     from TWCManager.Vehicle.FleetTelemetryMQTT import FleetTelemetryMQTT
-    from tests.unit.test_telemetry_registry import make
+    from tests.unit.telemetry_helpers import make
 
     t, reg = make(FleetTelemetryMQTT)
     t.mqtt_prefix = "telemetry"
@@ -512,7 +511,7 @@ def test_a_fleet_rate_held_asleep_waits_for_life_not_heartbeats(requests_mock, c
     # wakes for amps: the rate holds on an asleep car. The TWC's heartbeat
     # is no sign of life, so the hold is logged once; the free check that
     # finds the car online sends the rate
-    from tests.unit.test_amps_reconciler import point
+    from tests.unit.reconcile_helpers import point
 
     caplog.set_level(logging.INFO)
     m, r, v, c, api = install(fleet=True)
