@@ -1367,11 +1367,13 @@ class TWCMaster:
         loaded = None
         loadSuccess = False
         if not os.path.exists(fileName):
-            # No file yet: a fresh install. Start from empty and fall
-            # through, so it gets the same defaults and normalisation as
-            # a loaded file (built-in vehicle groups, registry, tokens).
-            loaded = {}
-            loadSuccess = True
+            # No file and no backup: a fresh install. Start from empty and
+            # fall through, so it gets the same defaults and normalisation
+            # as a loaded file (built-in vehicle groups, registry, tokens).
+            # A backup alone means a save stopped between its two renames.
+            if not os.path.exists(backupFileName):
+                loaded = {}
+                loadSuccess = True
         else:
             with open(fileName, "r") as inconfig:
                 try:
