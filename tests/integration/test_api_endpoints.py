@@ -51,11 +51,6 @@ def test_get_slave_twcs(api_get, wait_for_condition):
     assert data["total"]["maxAmps"] == 80.0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="getConfig's scrub regex needs a trailing comma, so a password "
-    "that is last in its object is sent in the clear",
-)
 def test_get_config_hides_secrets(api_get):
     response = api_get("/getConfig")
     assert response.json()["config"]["wiringMaxAmpsAllTWCs"] == 80

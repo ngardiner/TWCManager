@@ -52,6 +52,8 @@ class MQTTControl:
                     self.__client = self.mqtt.Client("MQTTCtrl")
                 if self.username and self.password:
                     self.__client.username_pw_set(self.username, self.password)
+                if brokerTLS:
+                    self.__client.tls_set()
 
                 self.__client.on_connect = self.mqttConnect
                 self.__client.on_message = self.mqttMessage

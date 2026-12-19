@@ -337,9 +337,8 @@ class Dummy:
                 0x00,
             ]
         )
-        if self.master.protocolVersion == 2:
-            heartbeat_response += bytearray(b"\x00\x00")
 
+        # createMessage appends the two extra v2 bytes
         response = self.proto.createMessage(
             {
                 "Command": "SlaveHeartbeat",

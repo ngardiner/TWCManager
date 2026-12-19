@@ -89,23 +89,17 @@ ROWS = [
         {"offsetName": "../etc", "offsetValue": 5, "offsetUnit": "W"},
         400,
     ),
-    pytest.param(
+    (
         "/addConsumptionOffset",
         None,
         {"offsetValue": 5, "offsetUnit": "A"},
         400,
-        marks=pytest.mark.xfail(
-            strict=True, reason="a missing name is stored as 'None'"
-        ),
     ),
-    pytest.param(
+    (
         "/addConsumptionOffset",
         None,
         {"offsetName": "x", "offsetValue": "abc", "offsetUnit": "A"},
         400,
-        marks=pytest.mark.xfail(
-            strict=True, reason="float() raises and the connection drops"
-        ),
     ),
     # deleteConsumptionOffset: a string name that exists
     ("/deleteConsumptionOffset", None, {}, 400),

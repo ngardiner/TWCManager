@@ -22,7 +22,7 @@ setup(
         "paho_mqtt>=1.5.0",
         "psycopg2-binary",
         "pyjwt",
-        "pyModbusTCP>=0.1.8",
+        "pyModbusTCP>=0.2.0",
         "pymodbus>=3.0.0",
         "pymysql",
         "pyserial>=3.4",

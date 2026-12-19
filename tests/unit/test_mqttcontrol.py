@@ -143,3 +143,59 @@ def test_disabled_or_brokerless_config_releases_module(tmp_path, mqtt):
         MQTTControl(master)
     assert "MQTTControl" in master.releasedModules
     client.Client.assert_not_called()
+
+
+class _RecordingMQTTClient:
+    """Stands in for paho's Client, recording calls in order."""
+
+    def __init__(self, *args, **kwargs):
+        self.calls = []
+
+    def username_pw_set(self, username, password):
+        self.calls.append(("username_pw_set",))
+
+    def tls_set(self, *args, **kwargs):
+        self.calls.append(("tls_set",))
+
+    def connect_async(self, host, port=1883, keepalive=60):
+        self.calls.append(("connect_async", host, port))
+
+    def loop_start(self):
+        self.calls.append(("loop_start",))
+
+
+@pytest.mark.parametrize(
+    "brokerTLS, expected_calls",
+    [
+        (True, [("tls_set",), ("connect_async", "broker.local", 8883)]),
+        (False, [("connect_async", "broker.local", 1883)]),
+    ],
+)
+def test_broker_tls_setting_controls_encryption(monkeypatch, brokerTLS, expected_calls):
+    from types import SimpleNamespace
+
+    from TWCManager.Control.MQTTControl import MQTTControl
+
+    master = SimpleNamespace(
+        config={
+            "control": {
+                "MQTT": {
+                    "enabled": True,
+                    "brokerIP": "broker.local",
+                    "topicPrefix": "twc",
+                    "brokerTLS": brokerTLS,
+                }
+            }
+        }
+    )
+    clients = []
+
+    def make_client(*args, **kwargs):
+        clients.append(_RecordingMQTTClient())
+        return clients[-1]
+
+    monkeypatch.setattr(MQTTControl.mqtt, "Client", make_client)
+    MQTTControl(master)
+
+    connect_calls = [c for c in clients[0].calls if c[0] != "loop_start"]
+    assert connect_calls == expected_calls

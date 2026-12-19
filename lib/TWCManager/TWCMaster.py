@@ -1367,11 +1367,13 @@ class TWCMaster:
         loaded = None
         loadSuccess = False
         if not os.path.exists(fileName):
-            # No file yet: a fresh install. Start from empty and fall
-            # through, so it gets the same defaults and normalisation as
-            # a loaded file (built-in vehicle groups, registry, tokens).
-            loaded = {}
-            loadSuccess = True
+            # No file and no backup: a fresh install. Start from empty and
+            # fall through, so it gets the same defaults and normalisation
+            # as a loaded file (built-in vehicle groups, registry, tokens).
+            # A backup alone means a save stopped between its two renames.
+            if not os.path.exists(backupFileName):
+                loaded = {}
+                loadSuccess = True
         else:
             with open(fileName, "r") as inconfig:
                 try:
@@ -2196,38 +2198,38 @@ class TWCMaster:
         # Use backgroundTasksLock to prevent changing limitAmpsToDivideAmongSlaves
         # if the main thread is in the middle of examining and later using
         # that value.
-        self.getBackgroundTasksLock()
+        with self.backgroundTasksLock:
+            if amps > self.config["config"]["wiringMaxAmpsAllTWCs"]:
+                # Never tell the slaves
+                # to draw more amps than the physical charger wiring can handle.
+                amps = self.config["config"]["wiringMaxAmpsAllTWCs"]
 
-        if amps > self.config["config"]["wiringMaxAmpsAllTWCs"]:
-            # Never tell the slaves
-            # to draw more amps than the physical charger wiring can handle.
-            amps = self.config["config"]["wiringMaxAmpsAllTWCs"]
-
-        self.limitAmpsToDivideAmongSlaves = amps
-
-        self.releaseBackgroundTasksLock()
+            self.limitAmpsToDivideAmongSlaves = amps
 
     def setMaxAmpsToDivideAmongSlaves(self, amps):
+        # A policy's charge_amps can resolve to a string from settings or
+        # config JSON. Parse it before taking the lock; a value that isn't a
+        # number raises ValueError here.
+        if isinstance(amps, str):
+            amps = float(amps) if "." in amps else int(amps)
+
         # Use backgroundTasksLock to prevent changing maxAmpsToDivideAmongSlaves
         # if the main thread is in the middle of examining and later using
         # that value.
-        self.getBackgroundTasksLock()
+        with self.backgroundTasksLock:
+            if amps > self.config["config"]["wiringMaxAmpsAllTWCs"]:
+                # Never tell the slaves to draw more amps than the physical
+                # charger wiring can handle.
+                logger.error(
+                    "ERROR: specified maxAmpsToDivideAmongSlaves "
+                    + str(amps)
+                    + " > wiringMaxAmpsAllTWCs "
+                    + str(self.config["config"]["wiringMaxAmpsAllTWCs"])
+                    + ".\nSee notes above wiringMaxAmpsAllTWCs in the 'Configuration parameters' section."
+                )
+                amps = self.config["config"]["wiringMaxAmpsAllTWCs"]
 
-        if amps > self.config["config"]["wiringMaxAmpsAllTWCs"]:
-            # Never tell the slaves to draw more amps than the physical charger
-            # wiring can handle.
-            logger.error(
-                "ERROR: specified maxAmpsToDivideAmongSlaves "
-                + str(amps)
-                + " > wiringMaxAmpsAllTWCs "
-                + str(self.config["config"]["wiringMaxAmpsAllTWCs"])
-                + ".\nSee notes above wiringMaxAmpsAllTWCs in the 'Configuration parameters' section."
-            )
-            amps = self.config["config"]["wiringMaxAmpsAllTWCs"]
-
-        self.maxAmpsToDivideAmongSlaves = amps
-
-        self.releaseBackgroundTasksLock()
+            self.maxAmpsToDivideAmongSlaves = amps
 
         # Now that we have updated the maxAmpsToDivideAmongSlaves, send update
         # to console / MQTT / etc
