@@ -1180,39 +1180,6 @@ def CreateHTTPHandlerClass(master):
                     self.end_headers()
                     self.wfile.write("".encode("utf-8"))
 
-            elif self.url.path == "/api/setConsumptionOffset":
-                success, data, error_msg = APIValidator.validate_json(self.post_data)
-                if not success:
-                    self.send_response(400)
-                    self.end_headers()
-                    self.wfile.write(json.dumps({"error": error_msg}).encode("utf-8"))
-                    return
-
-                offset = data.get("offset", None)
-
-                if offset is not None:
-                    success, offset_val, error_msg = APIValidator.validate_float(offset)
-                    if not success:
-                        self.send_response(400)
-                        self.end_headers()
-                        self.wfile.write(
-                            json.dumps({"error": error_msg}).encode("utf-8")
-                        )
-                        return
-
-                    with master.settingsLock:
-                        master.settings["greenEnergyAmpsOffset"] = offset_val
-                    master.queue_background_task({"cmd": "saveSettings"})
-                    self.send_response(204)
-                    self.end_headers()
-                    self.wfile.write("".encode("utf-8"))
-                else:
-                    self.send_response(400)
-                    self.end_headers()
-                    self.wfile.write(
-                        json.dumps({"error": "offset is required"}).encode("utf-8")
-                    )
-
             else:
                 # All other routes missed, return 404
                 self.send_response(404)

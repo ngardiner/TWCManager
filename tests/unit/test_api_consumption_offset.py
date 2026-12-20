@@ -24,23 +24,13 @@ def post(master, path, payload):
     request.fields = {}
     request.headers = {"content-length": str(len(body))}
     request.rfile.read.return_value = body
-    request.do_API_POST = lambda: handler.do_API_POST(request)   # the real route, not the Mock's
+    # The real route, not the Mock's
+    request.do_API_POST = lambda: handler.do_API_POST(request)
     request.checkForUnsafeCharactters = lambda text: handler.checkForUnsafeCharactters(
         request, text
     )
     handler.do_POST(request)
     return request
-
-
-@pytest.mark.parametrize(
-    "payload, status, saved",
-    [({"offset": 2.5}, 204, 2.5), ({"offset": "abc"}, 400, None), ({}, 400, None)],
-)
-def test_set_consumption_offset_validates_and_responds(payload, status, saved):   # slim Task 13 review C1
-    master = Mock(settings={}, settingsLock=threading.RLock())
-    request = post(master, "/api/setConsumptionOffset", payload)
-    request.send_response.assert_called_once_with(status)
-    assert master.settings.get("greenEnergyAmpsOffset") == saved
 
 
 @pytest.mark.parametrize(
