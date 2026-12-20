@@ -468,7 +468,7 @@ def clock(monkeypatch):
     return fake
 
 
-def realPolicy(policies=None, settings=None, config=None):
+def realPolicy(policies=None, settings=None, config=None, extend=None):
     # A real TWCMaster receives the amps; only its background queue is faked
     from TWCManager.Policy.Policy import Policy
     from tests.unit.gen2_helpers import pureGen2
@@ -476,6 +476,8 @@ def realPolicy(policies=None, settings=None, config=None):
     m = pureGen2(feed=0, config=config, slaves=0)
     if policies is not None:
         m.config["policy"] = {"override": policies}
+    if extend is not None:
+        m.config["policy"] = {"extend": extend}
     m.settings.update(settings or {})
     return Policy(m)
 
@@ -594,6 +596,16 @@ class TestPolicySelectionOrder:
         )
         policy.setChargingPerPolicy()
         assert chosen(policy) == want
+
+    def test_extensions_stay_with_their_instance(self, clock):
+        clock.now = 1_700_000_000
+        never = {"match": ["none"], "condition": ["false"], "value": [0]}
+        realPolicy(extend={"restrictions": {"Charge Now": never}})
+        policy = realPolicy(
+            settings={"chargeNowAmps": 32, "chargeNowTimeEnd": clock.now + 3600}
+        )
+        policy.setChargingPerPolicy()
+        assert chosen(policy) == ("Charge Now", 32)
 
 
 class TestPolicyLatch:

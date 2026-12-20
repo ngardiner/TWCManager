@@ -81,7 +81,6 @@ class Policy:
             "charge_limit": "config.greenEnergyLimit",
         },
     ]
-    charge_policy = copy.deepcopy(default_policy)
     lastPolicyCheck = 0
     limitOverride = False
     master = None
@@ -96,6 +95,9 @@ class Policy:
         self._thread = None
         self.master = master
         self.config = self.master.config
+        # The config's extensions edit this list in place, so each instance
+        # needs its own.
+        self.charge_policy = copy.deepcopy(self.default_policy)
 
         # Override Charge Policy if specified
         config_policy = self.config.get("policy")
