@@ -584,8 +584,7 @@ def learnHome(master, vehicle, lat, lon) -> bool:
     if _within(master, lat.value, lon.value):
         return False
     logger.info("Home set to %s's position on a TWC", vehicle.key)
-    master.setHomeLat(lat.value)
-    master.setHomeLon(lon.value)
+    master.trySettings({"homeLat": lat.value, "homeLon": lon.value})
     master.queue_background_task({"cmd": "sunrise"})
     master.queue_background_task({"cmd": "saveSettings"})
     return True

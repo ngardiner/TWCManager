@@ -24,6 +24,7 @@ from TWCManager.Logging.LoggerFactory import LoggerFactory
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry, isAnonKey
 from TWCManager.Vehicle.Providers.Order import ProviderOrder
 from TWCManager.Vehicle.Providers.Gen2TWCProvider import Gen2TWCProvider
+from TWCManager.Vehicle.Providers.Suppressions import Suppressions
 from TWCManager.Vehicle.Providers import Capability as C
 from TWCManager.Vehicle.Reconcile.Desired import CHARGING, DesiredStore
 from TWCManager.Vehicle.Reconcile.HeldLimits import HeldLimits
@@ -57,6 +58,30 @@ DEFAULT_SETTINGS = {
     "scheduledAmpsMax": 0,
     "scheduledAmpsStartHour": -1,
     "sendServerTime": 0,
+}
+
+# The settings user input writes: (type, lowest, highest), a bound named by
+# a string read from config, or the set of values allowed
+SETTING_RULES = {
+    "chargeAuthorizationMode": (int, 1, 2),
+    "chargeNowAmps": (int, 0, "wiringMaxAmpsAllTWCs"),
+    "chargeRateControl": (int, 1, 3),
+    "chargeStopMode": (int, 1, 3),
+    "commandPolicy": frozenset(Suppressions.VALID_COMMAND_POLICIES),
+    "enableDebugCommands": (int, 0, 1),
+    "homeLat": (float, -90, 90),
+    "homeLon": (float, -180, 180),
+    "hourResumeTrackGreenEnergy": (int, -1, 23),
+    "nonScheduledAction": (int, 1, 3),
+    "nonScheduledAmpsMax": (int, 0, "wiringMaxAmpsAllTWCs"),
+    "scheduledAmpsBatterySize": (int, 41, 1000),
+    "scheduledAmpsDaysBitmap": (int, 0, 0x7F),
+    "scheduledAmpsEndHour": (float, -1, 24),
+    "scheduledAmpsFlexStart": (int, 0, 1),
+    "scheduledAmpsMax": (float, 0, "wiringMaxAmpsAllTWCs"),
+    "scheduledAmpsStartHour": (float, -1, 24),
+    "sendServerTime": (int, 0, 1),
+    "webControlTheme": frozenset({"Default", "Modern"}),
 }
 
 
@@ -1326,6 +1351,17 @@ class TWCMaster:
         with self.settingsLock:
             if loaded is not None:
                 self.settings = loaded
+            # A file edited by hand, or written before these checks, can hold
+            # anything: an out-of-range number is clamped, anything else
+            # falls back to its default
+            for key in SETTING_RULES.keys() & self.settings.keys():
+                try:
+                    self.settings[key] = self.checkSetting(
+                        key, self.settings[key], clamp=True
+                    )
+                except ValueError as e:
+                    logger.warning("settings.json: %s; using the default", e)
+                    del self.settings[key]
             for key, value in DEFAULT_SETTINGS.items():
                 if key not in self.settings:
                     self.settings[key] = value
@@ -2044,18 +2080,52 @@ class TWCMaster:
         self.policyLimit = limit
         applyPolicyLimit(self, limit, decision=transition)
 
-    def setChargeNowAmps(self, amps):
-        # Accepts a number of amps to define the amperage at which we
-        # should charge
-        if amps > self.config["config"]["wiringMaxAmpsAllTWCs"]:
-            logger.info(
-                "setChargeNowAmps failed because specified amps are above wiringMaxAmpsAllTWCs"
-            )
-        elif amps < 0:
-            logger.info("setChargeNowAmps failed as specified amps is less than 0")
-        else:
-            with self.settingsLock:
-                self.settings["chargeNowAmps"] = amps
+    def checkSetting(self, key, value, clamp=False):
+        # The value as it is stored, or ValueError saying why it can't be
+        rule = SETTING_RULES.get(key)
+        if rule is None:
+            raise ValueError(f"{key!r} is not a setting user input can change")
+        if key in DEFAULT_SETTINGS and value == DEFAULT_SETTINGS[key]:
+            return value
+        if isinstance(rule, frozenset):
+            if isinstance(value, str) and value in rule:
+                return value
+            raise ValueError(f"{key} must be one of {sorted(rule)}, not {value!r}")
+        kind, low, high = rule
+        if isinstance(high, str):
+            high = self.config["config"][high]
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            number = math.nan
+        if math.isnan(number) or (kind is int and not number.is_integer()):
+            wanted = "a whole number" if kind is int else "a number"
+            raise ValueError(f"{key} must be {wanted}, not {value!r}")
+        if not low <= number <= high:
+            # A clamped coordinate would be somewhere else entirely
+            if not clamp or key in ("homeLat", "homeLon"):
+                raise ValueError(f"{key} must be from {low} to {high}, not {value!r}")
+            number = min(max(number, low), high)
+        return kind(number)
+
+    def setSettings(self, values):
+        # Writes all of values or, raising ValueError, none of them
+        checked = {key: self.checkSetting(key, value) for key, value in values.items()}
+        nonScheduled = {"nonScheduledAction", "nonScheduledAmpsMax"}
+        with self.settingsLock:
+            self.settings.update(checked)
+            # Do not Charge matches the Non Scheduled Charging policy too: its
+            # rate of 0 is what stops the car
+            if nonScheduled & checked.keys():
+                if int(self.settings.get("nonScheduledAction", 1)) == 2:
+                    self.settings["nonScheduledAmpsMax"] = 0
+
+    def trySettings(self, values):
+        # For callers with no one to report to: an invalid value is logged
+        try:
+            self.setSettings(values)
+        except ValueError as e:
+            logger.info("Settings unchanged: %s", e)
 
     def setChargeNowTimeEnd(self, timeadd):
         with self.settingsLock:
@@ -2077,14 +2147,6 @@ class TWCMaster:
         if value < 0:
             value = -value
         self.generationValues[source] = value
-
-    def setHomeLat(self, lat):
-        with self.settingsLock:
-            self.settings["homeLat"] = lat
-
-    def setHomeLon(self, lon):
-        with self.settingsLock:
-            self.settings["homeLon"] = lon
 
     def setMasterTWCID(self, twcid):
         # This is called when TWCManager is in Slave mode, to track the
@@ -2131,31 +2193,6 @@ class TWCMaster:
         # Now that we have updated the maxAmpsToDivideAmongSlaves, send update
         # to console / MQTT / etc
         self.queue_background_task({"cmd": "updateStatus"})
-
-    def setNonScheduledAmpsMax(self, amps):
-        with self.settingsLock:
-            self.settings["nonScheduledAmpsMax"] = amps
-
-    def setScheduledAmpsDaysBitmap(self, bitmap):
-        with self.settingsLock:
-            self.settings["scheduledAmpsDaysBitmap"] = bitmap
-
-    def setScheduledAmpsBatterySize(self, batterySize):
-        if batterySize > 40:
-            with self.settingsLock:
-                self.settings["scheduledAmpsBatterySize"] = batterySize
-
-    def setScheduledAmpsMax(self, amps):
-        with self.settingsLock:
-            self.settings["scheduledAmpsMax"] = amps
-
-    def setScheduledAmpsStartHour(self, hour):
-        with self.settingsLock:
-            self.settings["scheduledAmpsStartHour"] = hour
-
-    def setScheduledAmpsEndHour(self, hour):
-        with self.settingsLock:
-            self.settings["scheduledAmpsEndHour"] = hour
 
     def historyWatts(self):
         # The current bucket's mean so far: what /api/getHistory shows live
