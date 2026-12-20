@@ -126,8 +126,6 @@ ROWS = [
 def restore(api_post):
     yield
     api_post("/cancelChargeNow")
-    # The nameless addConsumptionOffset row stores an offset named "None"
-    api_post("/deleteConsumptionOffset", json={"offsetName": "None"})
 
 
 @pytest.mark.parametrize("endpoint, raw, payload, status", ROWS)
