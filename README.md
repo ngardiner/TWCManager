@@ -66,7 +66,6 @@ To enable TWCManager to gather the solar generation information that it requires
 | ----------------------------------- | ----------------------- |
 | [HTTPControl](docs/modules/Control_HTTP.md) | Allows control via embedded HTTP server (with RESTful API interface) |
 | [MQTTControl](docs/modules/Control_MQTT.md) | Allows control via MQTT |
-| [WebIPCControl](docs/modules/Control_WebIPC.md) | Allows control via external scripts (sysv IPC) |
 
 ### EMS Interfaces
 

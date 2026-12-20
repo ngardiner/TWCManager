@@ -61,10 +61,6 @@ class ControlTick(threading.Thread):
             logger.warning("Control tick: %s raised %s", name, type(e).__name__)
 
     def housekeeping(self) -> None:
-        # One web IPC message a tick (its RS-485 send is queued)
-        ipc = self.master.getModuleByName("WebIPCControl")
-        if ipc:
-            ipc.processIPC()
         if self.master.watch:
             self._guarded("watch", self.master.watch.pass_)
         self._guarded("history", self.master.sampleHistory)

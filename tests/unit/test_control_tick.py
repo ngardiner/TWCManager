@@ -322,23 +322,18 @@ def test_a_withdrawal_zeroes_the_slaves_even_if_points_cannot_be_built():
     assert [s.offer for s in m.getSlaveTWCs()] == [Offer(0, 0)] * 2
 
 
-def test_housekeeping_runs_ipc_and_expiry_in_every_mode():
+def test_housekeeping_runs_expiry_in_every_mode():
     for mode in (1, 2, 3):
         m = pureGen2(feed=40)
         m.config["config"]["fakeMaster"] = mode
-        ipc = Mock()
-        m.getModuleByName = lambda n, ipc=ipc: ipc if n == "WebIPCControl" else None
         m.controlPass = Mock()
         m.lastVehicleExpiry = time.time() - 3601
         t = ControlTick(m)
         t.pass_()
-        assert ipc.processIPC.call_count == 1
         m.queue_background_task.assert_called_once_with({"cmd": "expireVehicles"})
         assert m.controlPass.call_count == (1 if mode == 1 else 0)
-        t.pass_()  # expiry is hourly; IPC once a tick
-        assert (
-            ipc.processIPC.call_count == 2 and m.queue_background_task.call_count == 1
-        )
+        t.pass_()  # expiry is hourly
+        assert m.queue_background_task.call_count == 1
 
 
 # Offers are computed on the tick; charging points own car amps
