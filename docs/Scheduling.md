@@ -46,10 +46,16 @@ possible.
 
 ### Pack size
 
-The start time is worked out from a pack size, 100 kWh unless you set it. A
+A car on Fleet Telemetry whose telemetry config includes
+`NominalFullPackEnergyKwh` is planned with the pack size it reports. Otherwise,
+TWCManager learns each car's pack size once the car has charged about 10% of
+its battery in one session, for cars it reads through the Tesla API, BLE or
+TeslaMate. Until then, and for other cars read only through Fleet Telemetry, the
+start time is worked out from a pack size of 100 kWh unless you set one. A
 100 kWh pack is the largest TWCManager expects, so a smaller car starts earlier
-than it needs to and finishes ahead of time. To start closer to the deadline,
-set your car's usable pack size with the `flexBatterySize` parameter of the
+than it needs to and finishes ahead of time. To start a new car closer to the
+deadline before its pack is learned, set its usable pack size with the
+`flexBatterySize` parameter of the
 [setScheduledChargingSettings](modules/control_HTTP_API/setScheduledChargingSettings.md)
 API command.
 

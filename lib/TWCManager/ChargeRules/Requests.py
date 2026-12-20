@@ -131,8 +131,8 @@ class ChargeRequests:
         # Each plugged-in car under each late rule, by (key, rule), with a
         # charging point or not
         master, found = self.master, {}
+        # The setting stands in for a car whose pack is neither reported nor learned
         packKWh = number(master.getScheduledAmpsBatterySize()) or 100
-        perPercent = packKWh * 10 / CHARGE_EFFICIENCY  # Wh from the wall
         for rule in rules:
             spans = windows(rule, now) if rule.timing == "late" else []
             for car in master.vehicleRegistry.vehicles() if spans else ():
@@ -150,6 +150,7 @@ class ChargeRequests:
                     "rule": rule.id,
                     "vin": car.vin,
                     "target": target,
+                    "packKWh": car.pack() or packKWh,
                     "deadline": spans[0].end,
                     "plannedStart": None,
                     "started": False,
@@ -163,6 +164,8 @@ class ChargeRequests:
                     # each delivers the power factor's share at the car
                     amps = master.convertWattsToAmps(fact.maxWatts)
                     factor = master.getRealPowerFactor(amps)
+                    # Wh from the wall per point of charge
+                    perPercent = row["packKWh"] * 10 / CHARGE_EFFICIENCY
                     wattHours = max(target - (soc or 0), 0) * perPercent / factor
                     budgets = fact.budgets | {"site", "rule:" + rule.id} & supply.keys()
                     demand = Planner.Demand(
@@ -246,7 +249,7 @@ class ChargeRequests:
         return policyLimit if hold is None else hold.limit
 
     def status(self):
-        """Per rule and car: rule, vin, target, deadline, plannedStart,
+        """Per rule and car: rule, vin, target, packKWh, deadline, plannedStart,
         started, blockedBy (a car's own, else the overriding policy)."""
         return [
             dict(x, blockedBy=x["blockedBy"] or self.blockedBy) for x in self._status

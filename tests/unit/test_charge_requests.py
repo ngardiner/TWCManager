@@ -282,3 +282,70 @@ def test_a_rules_amps_cap_what_its_cars_are_held_at(
     requests = ChargeRequests(m)
     requests.update(at, None)
     assert [h.watts for h in requests.holds.values()] == pytest.approx(watts)
+
+
+@pytest.mark.parametrize(
+    "readings, pack",
+    [
+        # 15 kWh over a 21-point rise, a point of which may be rounding
+        ([(40, 0), (51, 7.5), (61, 15)], 75),
+        # Nine points prove too little
+        ([(40, 0), (49, 6.75)], None),
+        # The last session's 5 kWh, then the counter's reset: not 50 kWh
+        ([(40, 5), (40, 0), (61, 15)], 75),
+        # 30 kWh over 10 points is no pack
+        ([(40, 0), (50, 30)], None),
+        # A second session moves the first's 75 a quarter of the way to its
+        # own 85, however many readings it takes
+        ([(40, 0), (61, 15), (61, 0), (72, 8.5), (82, 17)], 77.5),
+        # A level that rises once charging has stopped added nothing
+        ([(40, 0), (51, 7.5), (52, 7.5)], 75),
+        # Drained while plugged in, then charged again: the drained points'
+        # charge is in the counter but not in the rise from 40
+        ([(40, 0), (80, 29.25), (70, 29.25), (81, 36.75)], 75),
+        # An unseen charge away after the unplug is not this session's
+        ([(20, 0), (31, 7.5), "unplug", (58, 26.25)], 75),
+    ],
+)
+def test_a_cars_pack_is_learned_from_its_charging(monkeypatch, readings, pack):
+    m = _master(monkeypatch)
+    m.vehicleRegistry.onObserve = lambda *a: Presence.noteObservation(m, *a)
+    car = _car(m)
+    for at, reading in enumerate(readings):
+        if reading == "unplug":
+            car.mark("unplug", at)
+            continue
+        car.observe("batteryLevel", reading[0], "t", at=at)
+        car.observe("chargeEnergyAdded", reading[1], "t", at=at)
+    assert car.packKWh == (pack and pytest.approx(pack))
+
+
+@pytest.mark.parametrize(
+    "reported, pack",
+    [
+        (None, 50),
+        # The pack the car reports wins over the one learned
+        (60, 60),
+        # A reported pack no car has is not believed
+        (500, 50),
+    ],
+)
+def test_a_car_is_planned_from_its_reported_or_learned_pack(
+    monkeypatch, reported, pack
+):
+    # 50% -> 100% of a learned 50 kWh, less 10% lost, at 7.68 kW: 3.62 h,
+    # plus the margin, so start by 03:08, not the setting's 23:31
+    learned = VehicleRegistry({})
+    car = learned.getOrCreate(VIN, "t")
+    for energy, level in [(0, 40), (25, 91)]:
+        car.notePack(energy, level, Presence.NEVER)
+    m = _master(monkeypatch)
+    m.vehicleRegistry.load(learned.toJSON())
+    car = _car(m, 50)
+    if reported:
+        car.observe("nominalPackKWh", reported, "FleetTelemetryMQTT")
+    requests = ChargeRequests(m)
+    requests.update(_at(23, 0), None)
+    need = timedelta(hours=pack * 500 / 0.9 / (32 * V))
+    start = requests.status()[0]["plannedStart"]
+    assert abs(start - (TUE_7 - timedelta(minutes=15) - need)) < timedelta(seconds=1)

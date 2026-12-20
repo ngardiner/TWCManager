@@ -192,20 +192,24 @@ Save the config below to `fleet-telemetry-config.json`
             },
             "VehicleName": {
                 "interval_seconds": 60
+            },
+            "NominalFullPackEnergyKwh": {
+                "interval_seconds": 3600
             }
         }
     }
 }
 ```
 
-The fields fall into four groups:
+The fields fall into five groups:
 
 * Presence (`Location`, `Gear`, `DetailedChargeState`; with the `connectivity` record) tells TWCManager whether the car is home, parked and plugged in.
 * Charging (`ChargeAmps`, `ChargerVoltage`, `ChargerPhases`, `ChargeCurrentRequest`) gives the current, voltage and phases. Without them a car on a mobile connector has no amps, voltage or phases, and TWCManager cannot see that it is drawing current.
 * Home-charger narrowing (`FastChargerPresent`, `FastChargerType`, `ChargingCableType`, `ACChargingPower`, `ChargeCurrentRequestMax`) lets TWCManager tell a plug-in at a fast charger near home from one at a home charger.
 * Display (`BatteryLevel`, `ChargeLimitSoc`, `TimeToFullCharge`, `VehicleName`) is what the web interface shows. `VehicleName` also maps the car to its VIN.
+* Planning (`NominalFullPackEnergyKwh`) is the pack size flex start plans with. To get it on a car already streaming, add it to the config and send the config again. For a car that does not send it, the pack size comes from the other sources in [Scheduling](../Scheduling.md#pack-size).
 
-With a Fleet API token, TWCManager reads each car's telemetry config (`GET fleet_telemetry_config`, a free call that does not wake the car) a few minutes after startup and once a day. It logs a warning, and shows it on the car's Vehicle Details page, if the car has no config, has not applied it yet, or lacks a required field. The check covers every car on the Fleet API account, so a car you do not stream (one too old for Fleet Telemetry, or one you never configured) gets this warning too, once each time TWCManager starts; that is expected. The required fields are `Location`, `Gear`, `DetailedChargeState`, `ChargeAmps`, `ChargerVoltage`, `ChargerPhases`, `ChargeCurrentRequest`, `BatteryLevel` and `ChargeLimitSoc`; the home-charger narrowing fields, `TimeToFullCharge` and `VehicleName` are optional.
+With a Fleet API token, TWCManager reads each car's telemetry config (`GET fleet_telemetry_config`, a free call that does not wake the car) a few minutes after startup and once a day. It logs a warning, and shows it on the car's Vehicle Details page, if the car has no config, has not applied it yet, or lacks a required field. The check covers every car on the Fleet API account, so a car you do not stream (one too old for Fleet Telemetry, or one you never configured) gets this warning too, once each time TWCManager starts; that is expected. The required fields are `Location`, `Gear`, `DetailedChargeState`, `ChargeAmps`, `ChargerVoltage`, `ChargerPhases`, `ChargeCurrentRequest`, `BatteryLevel` and `ChargeLimitSoc`; the home-charger narrowing fields, `TimeToFullCharge`, `VehicleName` and `NominalFullPackEnergyKwh` are optional.
 
 Send this configration to the VINs inside it using the <a href="https://developer.tesla.com/docs/fleet-api/endpoints/vehicle-endpoints#fleet-telemetry-config-create">fleet_telemetry_config</a> API endpoint.
 

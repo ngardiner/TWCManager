@@ -8,7 +8,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .Fields import APPEARANCE, NOT_TRACKED
-from .Vehicle import Vehicle
+from .Vehicle import PACK_KWH, Vehicle
 from .VIN import isWellFormedVIN
 
 logger = logging.getLogger(__name__.split(".")[0] + ".Vehicle.Registry")
@@ -323,6 +323,8 @@ class VehicleRegistry:
             home = v.homeAmps()
             if home["amps"] or home["held"]:
                 out[v.vin]["homeAmps"] = home
+            if v.packKWh:
+                out[v.vin]["packKWh"] = v.packKWh
         return {"version": 1, "vehicles": out}
 
     def load(self, data: Any) -> None:
@@ -366,6 +368,8 @@ class VehicleRegistry:
         if isinstance(name, str) and name:
             v.observe("name", name, "persisted", at=last, seen=False)
         v.restoreHomeAmps(entry.get("homeAmps"))
+        pack = _number(entry.get("packKWh"))
+        v.packKWh = pack if pack and PACK_KWH[0] <= pack <= PACK_KWH[1] else None
         appearance = entry.get("appearance")
         if isinstance(appearance, dict):
             for key, field in APPEARANCE.items():

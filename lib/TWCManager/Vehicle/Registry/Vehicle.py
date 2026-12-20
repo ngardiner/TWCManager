@@ -18,6 +18,7 @@ from .Fields import (
 logger = logging.getLogger(__name__.split(".")[0] + ".Vehicle.Registry")
 
 HOME_AMPS_KEPT = 5
+PACK_SPAN, PACK_KWH = 10, (20, 200)  # level points an estimate needs; believable kWh
 
 
 def _number(value: Any, above: float = -math.inf) -> bool:
@@ -101,6 +102,11 @@ class Vehicle:
         # The amps the last few plug-ins at home began at, when the last of
         # them began, and the amps the car keeps for home now
         self._home: Dict[str, Any] = {"amps": [], "since": -math.inf, "held": None}
+        # The pack's kWh learned from charging; the session's first energy and
+        # level, its plug event, the pack learned before it and the latest
+        # (energy, level)
+        self.packKWh: Optional[float] = None
+        self._session: Optional[tuple] = None
 
     # Fields
 
@@ -190,6 +196,34 @@ class Vehicle:
             changed = _number(amps, 0) and amps != self._home["held"]
             self._home["held"] = amps if changed else self._home["held"]
         return changed
+
+    def notePack(self, energy: Any, level: Any, since: float) -> bool:
+        # Battery kWh added over the rise in level since the session began;
+        # True when the pack moved a whole kWh. A plug event (since), the
+        # counter's reset or a fall in level begins a session
+        if not (_number(energy) and _number(level)):
+            return False
+        with self._lock:
+            old = self.packKWh
+            e0, l0, at, prior, last = self._session or (0, 0, None, old, (0, 0))
+            if at != since or energy < last[0] or level < last[1]:
+                e0, l0, prior = energy, level, old
+            self._session = (e0, l0, since, prior, (energy, level))
+            if energy <= last[0] or level - l0 < PACK_SPAN:
+                return False
+            # Levels are whole points, so the rise may be one less: err high
+            kWh = (energy - e0) / (level - l0 - 1) * 100
+            if not PACK_KWH[0] <= kWh <= PACK_KWH[1]:
+                return False
+            # Each session moves the pack a quarter of the way to its own
+            pack = self.packKWh = kWh if prior is None else (3 * prior + kWh) / 4
+        return round(pack) != round(old or 0)
+
+    def pack(self) -> Optional[float]:
+        # The pack's kWh as the car reports it, else as learned from charging
+        kWh = self.value("nominalPackKWh")
+        sane = _number(kWh) and PACK_KWH[0] <= kWh <= PACK_KWH[1]
+        return kWh if sane else self.packKWh
 
     def homeAmps(self) -> dict:
         # {"amps": the plug-ins' amps, oldest first, "since", "held"}, as

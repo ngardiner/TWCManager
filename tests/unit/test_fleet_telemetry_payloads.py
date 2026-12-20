@@ -29,6 +29,7 @@ CASES = [
     ("ChargingCableType", "CableTypeIEC", "connChargeCable", "IEC"),
     ("DetailedChargeState", "DetailedChargeStateStopped", "chargingState", "Stopped"),
     ("VehicleName", "TestCar", "name", "TestCar"),
+    ("NominalFullPackEnergyKwh", 78.8, "nominalPackKWh", 78.8),
 ]
 
 

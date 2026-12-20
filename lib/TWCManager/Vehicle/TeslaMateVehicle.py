@@ -89,6 +89,7 @@ class TeslaMateVehicle(TelmetryBase):
         "shift_state": ["shiftState", lambda a: a or None],
         "charger_power": ["chargerPower", _optNum],
         "charge_current_request_max": ["chargeCurrentRequestMax", _optNum],
+        "charge_energy_added": ["chargeEnergyAdded", _optNum],
         "model": ["carType", _carType],
         "exterior_color": ["exteriorColor", lambda a: a or None],
         "wheel_type": ["wheelType", lambda a: a or None],

@@ -162,6 +162,14 @@ def noteObservation(master, vehicle, field, obs, previous) -> None:
         if obs.source in _TWC_SOURCES and None not in (obs.value, before):
             if obs.value < flowing <= before:
                 vehicle.mark("drawStop", at)
+    elif field == "chargeEnergyAdded":
+        # Read as the energy lands: a level from the same read stored after
+        # it shows less rise, so a larger pack, which only starts early. Read
+        # outside the vehicle's leaf lock: a race only begins a session early
+        energy, level = vehicle.value(field), vehicle.value("batteryLevel")
+        since = max(vehicle.markAt("plugIn"), vehicle.markAt("unplug"))
+        if vehicle.notePack(energy, level, since):
+            master.queue_background_task({"cmd": "saveSettings"})
     elif field in _PLUGS:
         plugged = _plugEvidence(vehicle, field, obs, inside(master, vehicle))
         # A feed's retained copy, redelivered on a reconnect, is no plug event

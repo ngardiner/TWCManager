@@ -40,13 +40,14 @@ class FleetTelemetryMQTT(TelmetryBase):
         "ChargingCableType": ["connChargeCable", lambda a: a[9:]],
         "ACChargingPower": ["chargerPower", lambda a: float(a)],
         "ChargeCurrentRequestMax": ["chargeCurrentRequestMax", lambda a: int(a)],
+        "NominalFullPackEnergyKwh": ["nominalPackKWh", lambda a: float(a)],
     }
     # Config fields that only narrow a plug-in to a home charger or fill the
     # display; checkConfigs warns of a car whose config lacks any other field
     # read here (Location gives latitude/longitude; syncState is connectivity)
     OPTIONAL = {"FastChargerPresent", "FastChargerType", "ChargingCableType"}
     OPTIONAL |= {"ACChargingPower", "ChargeCurrentRequestMax"}
-    OPTIONAL |= {"TimeToFullCharge", "VehicleName"}
+    OPTIONAL |= {"TimeToFullCharge", "VehicleName", "NominalFullPackEnergyKwh"}
     REQUIRED = (set(events) | {"Location", "Gear"}) - OPTIONAL
     REQUIRED -= {"latitude", "longitude", "syncState"}
     configCheckDue = 0.0
