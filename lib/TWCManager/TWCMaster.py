@@ -18,6 +18,7 @@ import random
 import requests
 import bisect
 import itertools
+from TWCManager.ChargeRules.Requests import ChargeRequests
 from TWCManager.Logging.LoggerFactory import LoggerFactory
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry, isAnonKey
 from TWCManager.Vehicle.Providers.Order import ProviderOrder
@@ -129,6 +130,8 @@ class TWCMaster:
     consumptionValues = {}
     consumptionAmpsValues = {}
     generationValues = {}
+    # The house's present headroom under maxAmpsAllowedFromGrid; None is no cap
+    gridAllowanceAmps = None
     lastkWhMessage = time.time()
     lastkWhPoll = 0
     lastSaveFailed = 0
@@ -141,6 +144,8 @@ class TWCMaster:
     nextHistorySnap = 0
     # The current five-minute bucket's charger watts: (sum, samples)
     historyBucket = (0.0, 0)
+    # Each car's charging point as the planner needs it (ChargeRules.PointFact)
+    pointFacts = {}
     protocolVersion = 2
     releasedModules = []
     settings = dict(DEFAULT_SETTINGS)
@@ -196,6 +201,7 @@ class TWCMaster:
         # The launcher builds it after settings and modules load
         self.watch = None
         self.heldLimits = HeldLimits(self)
+        self.chargeRequests = ChargeRequests(self)
         self.providerOrder = ProviderOrder(self)
         self.providerOrder.register(Gen2TWCProvider(self))
         self.vehicleRegistry.providerOrder = self.providerOrder
