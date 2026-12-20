@@ -4,7 +4,7 @@ Unit tests for TWCManager TWCMaster module.
 
 import pytest
 import time
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from datetime import datetime, timedelta
 
 
@@ -631,3 +631,75 @@ class TestChargeStartStopCancelRules:
         assert master.settings["respondToSlaves"] == 1
         master.sendStopCommand.assert_not_called()
         master.getModuleByName("Policy").overrideLimit.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "flex, now, expected",
+    [
+        (0, "Mon 22:45", 1),
+        (0, "Tue 06:00", 1),  # the fraction of the end hour counts
+        (0, "Tue 06:15", 0),
+        (0, "Tue 22:45", 0),  # Monday only: Monday night, not Tuesday's
+        (1, "Mon 23:00", 0),  # late timing: the cars hold, the site does not
+    ],
+)
+def test_scheduled_charging_follows_a_monday_only_2230_to_0615_schedule(
+    flex, now, expected
+):
+    from TWCManager.TWCMaster import TWCMaster
+
+    master = TWCMaster("AB", {"config": {"wiringMaxAmpsAllTWCs": 32}})
+    master.settings.update(
+        {
+            "scheduledAmpsStartHour": 22.5,
+            "scheduledAmpsEndHour": 6.25,
+            "scheduledAmpsDaysBitmap": 1,
+            "scheduledAmpsMax": 16,
+            "scheduledAmpsFlexStart": flex,
+        }
+    )
+    day, clock = now.split()
+    frozen = datetime.strptime(clock, "%H:%M").replace(
+        year=2026, month=12, day={"Mon": 21, "Tue": 22}[day]
+    )
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return frozen
+
+    with patch("TWCManager.TWCMaster.datetime", Frozen):
+        assert master.checkScheduledCharging() == expected
+
+
+def test_status_reports_the_earliest_planned_start_as_json():
+    import json
+
+    from TWCManager.TWCMaster import TWCMaster
+
+    master = TWCMaster("AB", {"config": {"wiringMaxAmpsAllTWCs": 32}})
+    master.getModuleByName = Mock()
+    master.getChargerLoad = master.getConsumption = master.getGeneration = Mock(
+        return_value=0
+    )
+    master.settings.update(
+        {
+            "scheduledAmpsStartHour": 22.5,
+            "scheduledAmpsEndHour": 6.25,
+            "scheduledAmpsMax": 16,
+            "scheduledAmpsFlexStart": 1,
+        }
+    )
+    row = {"rule": "legacy", "deadline": datetime(2026, 12, 22, 6, 15), "blockedBy": None}
+    master.chargeRequests._status = [
+        dict(row, vin="A", plannedStart=datetime(2026, 12, 22, 2, 30)),
+        dict(row, vin="B", plannedStart=datetime(2026, 12, 22, 1, 15)),
+        dict(row, vin="C", plannedStart=None),
+    ]
+    status = json.loads(json.dumps(master.getStatus()))
+    assert status["scheduledChargingStartHour"] == 22.5
+    assert status["scheduledChargingFlexStart"] == 1.25
+    assert status["ScheduledCharging"]["flexStartingMinute"] == 75
+    assert status["chargeRequests"][0]["plannedStart"] == "2026-12-22T02:30:00"
+    master.settings.update(scheduledAmpsStartHour="22:30", scheduledAmpsFlexStart="y")
+    assert master.getStatus()["ScheduledCharging"]["startingMinute"] == -1
