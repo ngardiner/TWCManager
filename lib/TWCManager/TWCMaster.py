@@ -728,7 +728,8 @@ class TWCMaster:
             seated, held, shared, budgets = self._admit(points)
             # The seated points share what the held ones leave at one water
             # level. Where a budget would be exceeded, its points share it
-            # alone, the rest what remains
+            # alone, the rest what remains. Minimums held past a budget leave
+            # it below zero, which only its own seated points can exceed
             given = dict(held)
             while seated:
                 share = waterLevel(seated, shared["all"])
@@ -736,7 +737,7 @@ class TWCMaster:
                     b: sum(w for p, w in share.items() if b in _budgetsOf(p, shared))
                     for b in shared
                 }
-                over = next((b for b in shared if spent[b] > shared[b]), None)
+                over = next((b for b in shared if spent[b] > max(shared[b], 0)), None)
                 group = seated
                 if over:
                     group = [p for p in seated if over in _budgetsOf(p, shared)]
