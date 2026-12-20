@@ -417,6 +417,7 @@ def check_green_energy():
         if gridMax
         else config["config"]["wiringMaxAmpsAllTWCs"]
     )
+    master.chargeRequests.record(time.time())
     # Set max amps iff charge_amps isn't specified on the policy.
     if master.getModuleByName("Policy").policyIsGreen():
         master.setMaxAmpsToDivideAmongSlaves(master.getMaxAmpsForTargetGridUsage())

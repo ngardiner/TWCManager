@@ -1132,6 +1132,11 @@ class TWCMaster:
             generationOffset = 0
         return float(generationOffset)
 
+    def getGridRoom(self, targetA, loadA):
+        # What a grid target leaves for charging over the house's net load
+        availableA = targetA - loadA
+        return max(availableA / self.getRealPowerFactor(availableA), 0)
+
     def getHomeLatLon(self):
         # Returns Lat/Lon coordinates to check if car location is
         # at home
@@ -1175,13 +1180,14 @@ class TWCMaster:
         )
         newOffer = currentOffer + availableA
 
-        # This is the *de novo* calculation of how much we can offer
-        generationOffsetA = self.convertWattsToAmps(self.getGenerationOffset())
-        availableA = float(generationA + targetA - generationOffsetA)
-
-        # Offer the smaller of the two, but not less than zero.
-        amps = max(min(newOffer, availableA / self.getRealPowerFactor(availableA)), 0)
+        # Offer the smaller of that and the *de novo* figure, not below zero
+        amps = max(min(newOffer, self.getGridRoom(targetA, self.getNetLoadAmps())), 0)
         return round(amps, 2)
+
+    def getNetLoadAmps(self):
+        # The house's draw less the EVSEs', net of solar; negative exporting
+        watts = self.getGenerationOffset() - self.getGeneration()
+        return self.convertWattsToAmps(watts)
 
     def getSlaveByID(self, twcid):
         return self.slaveTWCs[twcid]

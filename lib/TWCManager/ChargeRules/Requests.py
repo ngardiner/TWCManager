@@ -6,6 +6,11 @@ A car stays started (latched) until its window ends or it reaches its
 target, so a moving estimate of its need never stops and restarts it.
 Latches live in settings, which loadSettings replaces after the master is
 built, so they are read afresh each pass.
+
+House load comes and goes, so a start is also planned against the house's
+own draw at the same time on each of the last two days, kept in settings as
+a mean per 15-minute slot. The draw, not what a grid limit left, so the
+history holds when the limit changes.
 """
 
 import datetime
@@ -26,6 +31,8 @@ CHARGE_EFFICIENCY = 0.9
 REPLAN_SECS = 300
 SELF_CAPPED = 0.9  # of its offer
 KEY = "chargeRequests"
+SLOT = 900
+DAY = 86400 // SLOT
 
 
 class PointFact(NamedTuple):
@@ -97,6 +104,23 @@ def _stored(latches):
     }
 
 
+def _slots(store):
+    # The recorded slots, as slot: mean amps. Stored compactly, as the first
+    # slot's number and a mean or null for each slot from it
+    raw = store.get("load") if isinstance(store, dict) else None
+    try:
+        first, amps = int(raw["from"]), raw["amps"]
+    except (KeyError, TypeError, ValueError):
+        return {}
+    slots = {}
+    for slot, x in enumerate(amps if isinstance(amps, list) else (), first):
+        try:
+            slots[slot] = float(x)
+        except (TypeError, ValueError):
+            pass
+    return slots
+
+
 class ChargeRequests:
     def __init__(self, master):
         self.master = master
@@ -106,6 +130,8 @@ class ChargeRequests:
         # Each held car's rate before its rule's cap is shared, and when set
         self._rated = {}
         self._status = []
+        # The load slot in progress: its number, unrounded mean and readings
+        self._running = (None, 0, 0)
 
     def rules(self):
         # A late car charges to the Scheduled Charging policy's limit, as
@@ -142,6 +168,53 @@ class ChargeRequests:
             store = store if isinstance(store, dict) else {}
             self.master.settings[KEY] = dict(store, latches=_stored(latches))
         self.master.queue_background_task({"cmd": "saveSettings"})
+
+    def record(self, when):
+        """Add the house's net load at epoch time when, once an EMS has
+        reported. Every value 0 is no reading: an EMS that has never answered
+        reports 0, and a metered house never draws nothing."""
+        m = self.master
+        if not any([*m.consumptionValues.values(), *m.generationValues.values()]):
+            return
+        amps = m.getNetLoadAmps()
+        slot = int(when // SLOT)
+        with m.settingsLock:
+            store = m.settings.get(KEY)
+            store = store if isinstance(store, dict) else {}
+            # Dropping slots ahead of a clock set back bounds the list
+            slots = {
+                k: x for k, x in _slots(store).items() if slot - 2 * DAY <= k <= slot
+            }
+            new = slot not in slots
+            running, mean, count = self._running
+            if new:
+                mean, count = 0, 0
+            elif running != slot:  # restarted: the stored mean is one reading
+                mean, count = slots[slot], 1
+            mean += (amps - mean) / (count + 1)
+            self._running = (slot, mean, count + 1)
+            slots[slot] = round(mean, 1)
+            first = min(slots)
+            load = [slots.get(k) for k in range(first, slot + 1)]
+            m.settings[KEY] = dict(store, load={"from": first, "amps": load})
+        # Saved hourly; a deliberate shutdown saves settings, so only a
+        # power loss can lose up to the hour in progress
+        if new and slot % 4 == 0:
+            m.queue_background_task({"cmd": "saveSettings"})
+
+    def pastLoad(self, start, end):
+        """The mean load over start to end (naive local) on the last two
+        days, or None with no history then."""
+        with self.master.settingsLock:
+            slots = _slots(self.master.settings.get(KEY))
+        means = []
+        for slot in range(
+            int(start.timestamp() // SLOT), int(end.timestamp() // SLOT) + 1
+        ):
+            seen = [slots[s] for s in (slot - DAY, slot - 2 * DAY) if s in slots]
+            if seen:
+                means.append(sum(seen) / len(seen))
+        return sum(means) / len(means) if means else None
 
     def update(self, now, blockedBy):
         before, self.blockedBy = self.holds, blockedBy
@@ -222,14 +295,24 @@ class ChargeRequests:
         master, rules = self.master, self.rules()
         supply = {k: w for k, w in master._budgets().items() if w != math.inf}
         grid = master.gridAllowanceAmps  # the wiring's where no grid limit is set
-        site = master.config["config"]["wiringMaxAmpsAllTWCs"]
-        site = site if grid is None else min(site, grid)
+        wiring = master.config["config"]["wiringMaxAmpsAllTWCs"]
+        site = wiring if grid is None else min(wiring, grid)
         supply["site"] = master.convertAmpsToWatts(site)
         for rule in rules:
             if rule.amps:
                 supply["rule:" + rule.id] = master.convertAmpsToWatts(rule.amps)
         found = self._demands(now, rules, supply)
         demands = [car.demand for car in found.values() if car.demand]
+        # What the limit leaves over the house's usual draw until the last
+        # deadline. Not the reading now: a latch lasts, so one reading in a
+        # spike of house load would start a car hours early. The live
+        # allowance still caps the rate it is held at
+        limit = master.config["config"].get("maxAmpsAllowedFromGrid")
+        last = max((d.deadline for d in demands), default=None)
+        load = self.pastLoad(now, last) if limit and last else None
+        if load is not None:
+            room = master.getGridRoom(limit, load)
+            supply["site"] = master.convertAmpsToWatts(min(wiring, room))
         waits = Planner.slack(demands, supply, now)
         # A latch lasts while its rule is late and the window it ends with
         # has opened, in real time across a clock change

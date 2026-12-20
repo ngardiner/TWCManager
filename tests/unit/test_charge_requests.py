@@ -505,3 +505,104 @@ def test_a_cars_own_maximum_once_seen_plans_it_while_it_waits(
     need = timedelta(hours=20 * 1000 / 0.9 / (amps * V))
     start = requests.status()[0]["plannedStart"]
     assert abs(start - (TUE_7 - timedelta(minutes=15) - need)) < timedelta(seconds=1)
+
+
+def _record(requests, at, amps, solar=0):
+    # The house drawing amps more than the solar it makes, at naive local at
+    requests.master.consumptionValues = {"ems": (amps + solar) * V}
+    requests.master.generationValues = {"ems": solar * V}
+    requests.record(at.timestamp())
+
+
+def test_the_past_load_is_the_same_time_on_the_last_two_days(monkeypatch):
+    # Stored junk, one value where yesterday's 23:30 would be
+    day, slot = timedelta(days=1), timedelta(minutes=15)
+    first = int((_at(23, 30) - day).timestamp() // 900)
+    junk = {"from": first, "amps": ["junk"]}
+    m = _master(monkeypatch, dict(LATE, chargeRequests={"load": junk}))
+    requests = ChargeRequests(m)
+    # Three days back is past the history kept once yesterday is recorded;
+    # no EMS reading yet is not a load of 0
+    _record(requests, _at(23) - 3 * day, 30)
+    _record(requests, _at(23) - 2 * day, 20)
+    _record(requests, _at(23) - 2 * day, 0)
+    for at, amps in [(_at(23) - day, 10), (_at(23) - day, 14), (_at(23, 15) - day, 8)]:
+        _record(requests, at, amps)
+    # Solar beyond the house's draw is a negative load
+    _record(requests, _at(23, 45) - day, -4, solar=6)
+    # Restart: the history comes back from the saved settings
+    m.settings = json.loads(json.dumps(m.settings))
+    requests = ChargeRequests(m)
+    for start, end, load in [
+        # 23:00 averages yesterday's 12 and the day before's 20; 23:15 has
+        # only yesterday's 8
+        (_at(23), _at(23), 16),
+        (_at(23), _at(23, 15) + slot / 2, 12),
+        (_at(23, 30), _at(23, 30), None),
+        (_at(23, 45), _at(23, 45), -4),
+        (_at(23) - day, _at(23) - day, 20),
+    ]:
+        assert requests.pastLoad(start, end) == load, start
+
+
+def test_a_slots_mean_keeps_small_changes_and_survives_a_restart(monkeypatch):
+    junk = {"from": 0, "amps": 5}
+    m = _master(monkeypatch, dict(LATE, chargeRequests={"load": junk}))
+    requests = ChargeRequests(m)
+    # Ten readings averaging 10.9, then one more after a restart, which
+    # counts the stored mean as one reading
+    for amps in [10] + [11] * 9:
+        _record(requests, _at(23), amps)
+    tomorrow = _at(23) + timedelta(days=1)
+    assert requests.pastLoad(tomorrow, tomorrow) == 10.9
+    m.settings = json.loads(json.dumps(m.settings))
+    requests = ChargeRequests(m)
+    _record(requests, _at(23, 5), 14.9)
+    assert requests.pastLoad(tomorrow, tomorrow) == 12.9
+
+
+@pytest.mark.parametrize(
+    "config, history, amps",
+    [
+        # With no history, the 20 A the grid allows now
+        ({"maxAmpsAllowedFromGrid": 30}, None, 20),
+        # A house that drew 20 A the last two nights leaves 10 A of 30,
+        # offered as the live allowance offers it at a 0.9 power factor
+        (
+            {
+                "maxAmpsAllowedFromGrid": 30,
+                "realPowerFactorMinAmps": 0.9,
+                "realPowerFactorMaxAmps": 0.9,
+            },
+            20,
+            10 / 0.9,
+        ),
+        # Leaving more than now: the 25 A history leaves of 30. One reading
+        # taken in a spike of house load once started a car 30 hours early
+        ({"maxAmpsAllowedFromGrid": 30}, 5, 25),
+        # With no grid limit, history is not a cap
+        ({"maxAmpsAllowedFromGrid": None}, 20, 20),
+        # The limit raised from the 30 A the history was recorded under:
+        # 15 A of 40, not the 5 A the old limit left
+        ({"maxAmpsAllowedFromGrid": 40}, 25, 15),
+    ],
+)
+def test_a_late_start_is_planned_against_the_load_of_the_last_two_nights(
+    monkeypatch, config, history, amps
+):
+    # Below the taper, so the need is plain energy over the rate
+    m = _master(monkeypatch, limit=90)
+    m.config["config"]["maxAmpsAllowedFromGrid"] = 30
+    requests = ChargeRequests(m)
+    for back in range(0, 48 * 4) if history is not None else ():
+        _record(requests, _at(23) - timedelta(minutes=15 * back), history)
+    m.config["config"].update(config)
+    m.gridAllowanceAmps = 20
+    _car(m, 80)
+    requests.update(_at(23), None)
+    # 10% of 100 kWh, less 10% lost, at that rate in the watts offered,
+    # plus the margin
+    pf = config.get("realPowerFactorMaxAmps", 1)
+    need = timedelta(minutes=15, hours=10 / 0.9 / pf / (amps * V / 1000))
+    planned = requests.status()[0]["plannedStart"]
+    assert abs(planned - (TUE_7 - need)) < timedelta(seconds=1)

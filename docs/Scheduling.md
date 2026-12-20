@@ -42,6 +42,10 @@ possible.
   a car is charging toward its target, the plan uses the car's own time to
   full instead (on Fleet Telemetry, when the config includes
   `TimeToFullCharge`).
+- If you set a grid limit (`maxAmpsAllowedFromGrid`), the start is planned
+  against the house's own draw at the same time on each of the last two days,
+  so a brief spike in the house's load doesn't start a car early. This needs an EMS module reporting consumption, and a day of
+  history to take effect; changing the limit takes effect at once.
 - The target is the Scheduled Charging policy's charge limit if it sets one
   from 50 to 100: `scheduledLimit`, or the `charge_limit` of a Scheduled
   Charging policy you override (see
