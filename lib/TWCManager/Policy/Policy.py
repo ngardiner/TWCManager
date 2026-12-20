@@ -251,8 +251,12 @@ class Policy:
                 logger.log(logging.INFO8, "Policy conditions were not matched.")
                 continue
 
-        # No policy has matched; keep the current policy
-        self.enforcePolicy(self.getPolicyByName(self.active_policy))
+        # No policy has matched; keep the current policy. A custom policy
+        # list need not end in a catch-all, so until one matches there is
+        # no policy to keep and charging is left as it is.
+        current = self.getPolicyByName(self.active_policy)
+        if current:
+            self.enforcePolicy(current)
 
     def enforcePolicy(self, policy, updateLatch=False):
         transition = self.active_policy != str(policy["name"])
