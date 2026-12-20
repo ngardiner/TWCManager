@@ -466,10 +466,12 @@ class Policy:
                     return val
             return val
 
-        # For numeric comparisons, convert both values
-        if condition in ("gt", "gte", "lt", "lte"):
+        # A setting may be saved as a number or as its string; the two
+        # compare equal. Non-numeric strings pass through unchanged.
+        if condition in ("gt", "gte", "lt", "lte", "eq", "ne"):
             matchValue = to_number(matchValue)
             value = to_number(value)
+        if condition in ("gt", "gte", "lt", "lte"):
             # An unresolved reference (a module not loaded, a price not known)
             # never matches a numeric comparison
             if not all(isinstance(v, (int, float)) for v in (matchValue, value)):

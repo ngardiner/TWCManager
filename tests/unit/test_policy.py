@@ -61,17 +61,11 @@ class TestPolicyConditionMatching:
             ("11", "lte", "10", False),
             ("10", "eq", "10", True),
             ("10", "eq", "5", False),
-            pytest.param(
-                "settings.nonScheduledAction",
-                "eq",
-                "1",
-                True,
-                marks=pytest.mark.xfail(
-                    strict=True,
-                    reason="eq/ne skip the numeric coercion gt/lt get, so a "
-                    "quoted number never equals the setting it names",
-                ),
-            ),
+            # The setting is the int 1; the policy writes it quoted
+            ("settings.nonScheduledAction", "eq", "1", True),
+            ("settings.nonScheduledAction", "ne", "1", False),
+            # Text that is not a number still compares as text
+            ("ON_PEAK", "eq", "ON_PEAK", True),
             ("10", "ne", "10", False),
             ("10", "ne", "5", True),
             ("x", "false", "x", False),
