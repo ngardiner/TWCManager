@@ -4,6 +4,10 @@ Unit tests for TWCManager HTTPControl module.
 Tests HTTP server control interface and request handling.
 """
 
+import io
+import json
+import threading
+
 import pytest
 from unittest.mock import Mock, patch
 
@@ -86,3 +90,50 @@ class TestHTTPControlPostWithoutBody:
         request.rfile.read.assert_called_with(0)
         master.queue_background_task.assert_called_with({"cmd": "saveSettings"})
         request.send_response.assert_called_with(204)
+
+
+def _post(master, path, body):
+    from TWCManager.Control.HTTPControl import CreateHTTPHandlerClass
+
+    handler = object.__new__(CreateHTTPHandlerClass(master))
+    handler.path, handler.headers = path, {"content-length": str(len(body))}
+    handler.rfile, handler.wfile = io.BytesIO(body), io.BytesIO()
+    handler.client_address = ("127.0.0.1", 0)
+    handler.send_response = handler.send_header = handler.end_headers = Mock()
+    handler.do_POST()
+
+
+def test_the_form_and_the_api_store_the_same_monday_2230_to_0615_late_schedule():
+    # Catches the form truncating times to the hour and being unable to set
+    # flex start, and the form leaving the old per-day tree behind
+    def stored(path, body):
+        master = Mock(settings={"Schedule": {}}, settingsLock=threading.RLock())
+        _post(master, path, body)
+        return master.settings
+
+    form = stored(
+        "/schedule/save",
+        b"resumeGreenEnergy=09%3A00&scheduledAmpsMax=16"
+        b"&startCommonChargeTime=22%3A30&endCommonChargeTime=06%3A15"
+        b"&timing=late&enabledMondayChargeTime=on",
+    )
+    api = stored(
+        "/api/setScheduledChargingSettings",
+        json.dumps(
+            {
+                "enabled": True,
+                "startingMinute": 1350,
+                "endingMinute": 375,
+                "monday": True,
+                "amps": 16,
+                "timing": "late",
+            }
+        ).encode(),
+    )
+    keys = ["Max", "StartHour", "EndHour", "DaysBitmap", "FlexStart"]
+    keys = ["scheduledAmps" + k for k in keys]
+    assert {k: form[k] for k in keys} == {k: api[k] for k in keys}
+    assert form["scheduledAmpsStartHour"] == 22.5
+    assert form["scheduledAmpsFlexStart"] == 1
+    assert form["hourResumeTrackGreenEnergy"] == 9
+    assert "Schedule" not in form

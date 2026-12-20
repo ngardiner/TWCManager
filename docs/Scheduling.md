@@ -1,22 +1,60 @@
 # Charge Scheduling
 
-## What's changing?
+The Schedule page sets one charging window that repeats on the days you pick.
 
-In v1.2.1, we (finally) introduce a new Charge Scheduling UI, and with it a few new Charge Scheduling features.
+## Setting a schedule
 
-Unfortunately, these features are not directly backwards compatible. For this reason, the approach involves taking 3 key steps towards a migration to the new scheduling functions:
+- **Scheduled Charge Rate**: the most current, in amps, that scheduled cars
+  share. Choose "Disabled" to turn the schedule off.
+- **Scheduled Charge Time**: when the window opens and closes, in 15-minute
+  steps. A window that closes earlier in the day than it opens runs overnight.
+- **Days**: tick the days on which the window opens. A window from 22:00 to
+  06:00 ticked on Monday runs from Monday night into Tuesday morning.
+- **Timing**: how cars use the window (below).
+- **Resume tracking green energy at**: Track Green Energy does not start before
+  this time each day.
 
-   * Step 1: Introduce UI and gather feedback, with previous functionality level available
+Outside the window, the Non-Scheduled Charging action on the Settings page
+applies.
 
-      * In this stage, features such as setting Charge Times per Day, and scheduling charges down to the minute are exposed in the new UI and can be configured, but will be written in a backwards-compatible format as well as a new format, with only the current level of Charge Scheduling support (single schedule across multiple days) being implemented.
+## Timing
 
-      * This allows configuration of Charge Schedule using the new Web UI, but also allows us to structure the new UI in a way that takes advantage of new features. It will still be compatible with the old Web UI, and allows configuration of scheduling with a partial feature set from the new Web UI.
+**Charge from the start of the window** charges every plugged-in car at the
+scheduled rate from the moment the window opens until it closes.
 
-   * Step 2: Migration of existing Charge Schedule settings to new configuration structure
+**Finish by the end of the window, starting as late as possible** works out how
+long each car needs to reach its charge limit and starts it just in time to
+finish when the window closes, so a battery sits full for as short a time as
+possible.
 
-      * Step 2 will occur sometime after the initial Step 1 implementation, but will only occur in instances where the new UI has not been used - existing deployments. This will migrate current settings to the new structure on a once-off basis
+- It works for every car TWCManager can identify, on any EVSE it manages. A
+  car it cannot identify is not planned, and follows the Non-Scheduled
+  Charging action.
+- Cars sharing a circuit are planned together, so each starts early enough to
+  finish while sharing it.
+- A car with no battery reading is assumed to be empty, so it starts early
+  rather than finishing late.
+- The target is the Scheduled Charging charge limit if you set one
+  (`scheduledLimit`, see [Policy Customization](PolicyCustomization.md)),
+  otherwise the car's own limit.
+- Until a car's start, the Non-Scheduled Charging action applies to it, as
+  outside the window.
+- Once a car starts, it charges at the rate it needs to finish on time and
+  keeps charging until it reaches its target or the window closes.
+- Emergency policies and Charge Now pause the plan while they apply. See
+  [Policy Customization](PolicyCustomization.md#planned-charges).
 
-   * Step 3: Deprecation of old interface
+### Pack size
 
-      * Step 3 involves the Charge Policy code being switched from the old configuration parameters to the new configuration parameters, and the enabling of new functionality. At this point, the legacy Web UI will no longer be capable of configuring Charge Scheduling.
+The start time is worked out from a pack size, 100 kWh unless you set it. A
+100 kWh pack is the largest TWCManager expects, so a smaller car starts earlier
+than it needs to and finishes ahead of time. To start closer to the deadline,
+set your car's usable pack size with the `flexBatterySize` parameter of the
+[setScheduledChargingSettings](modules/control_HTTP_API/setScheduledChargingSettings.md)
+API command.
 
+## Home automation
+
+The same settings can be made with the
+[setScheduledChargingSettings](modules/control_HTTP_API/setScheduledChargingSettings.md)
+API command.

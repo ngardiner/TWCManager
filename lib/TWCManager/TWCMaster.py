@@ -2154,10 +2154,6 @@ class TWCMaster:
         with self.settingsLock:
             self.settings["scheduledAmpsEndHour"] = hour
 
-    def setScheduledAmpsFlexStart(self, enabled):
-        with self.settingsLock:
-            self.settings["scheduledAmpsFlexStart"] = enabled
-
     def historyWatts(self):
         # The current bucket's mean so far: what /api/getHistory shows live
         total, n = self.historyBucket
