@@ -61,8 +61,8 @@ def test_off_thread_master_writers_take_the_lock(tmp_path):
     m.settingsLock = CountingLock()
     m.heldLimits.set("5YJ3E1EA1KF000001", 90, 80)
     m.heldLimits.remove("5YJ3E1EA1KF000001")
-    m.setChargeNowAmps(10)
-    m.setHomeLat(1.0)
+    m.trySettings({"chargeNowAmps": 10})
+    m.trySettings({"homeLat": 1.0})
     assert m.settingsLock.enters == 4
 
 
@@ -79,7 +79,7 @@ def test_load_reads_file_outside_lock_and_assigns_under_it(tmp_path):
 
     with patch("builtins.open", opener):
         m.loadSettings()
-    assert seen == {"open_locked": False} and m.settings["chargeStopMode"] == "2"
+    assert seen == {"open_locked": False} and m.settings["chargeStopMode"] == 2
 
 
 def test_stop_responding_writes_the_expiry_before_the_zero(tmp_path):

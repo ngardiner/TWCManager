@@ -3,6 +3,7 @@
 
   - a few calls keep the one caller their locking or cost depends on
   - only serial thread code writes to the RS-485 interface
+  - user input reaches settings only through TWCMaster.setSettings
   - no test module imports from another test module
   - comments and docstrings name no phase, issue or PR number
 
@@ -160,6 +161,54 @@ def serialWrites(trees):
     ]
 
 
+# What Control modules build in settings themselves, checking each part
+CONTROL_SETTINGS = {"consumptionOffset", "Graphs"}
+
+
+def settingRules(trees):
+    # The keys of TWCMaster.SETTING_RULES, read from its source
+    for path, tree in trees:
+        if os.path.basename(path) == "TWCMaster.py":
+            for node in tree.body:
+                if isinstance(node, ast.Assign) and any(
+                    getattr(t, "id", None) == "SETTING_RULES" for t in node.targets
+                ):
+                    return {k.value for k in node.value.keys}
+    sys.stderr.write("TWCMaster.SETTING_RULES not found\n")
+    sys.exit(2)
+
+
+def settingWrites(trees):
+    # setSettings checks a value against its rule: a checked setting is
+    # assigned only in TWCMaster, and Control modules, which hold user
+    # input, assign none but what they build themselves
+    rules = settingRules(trees)
+    found = []
+    for path, tree in trees:
+        control = os.path.basename(os.path.dirname(path)) == "Control"
+        for node in ast.walk(tree):
+            targets = getattr(node, "targets", [getattr(node, "target", None)])
+            for t in targets if isinstance(node, (ast.Assign, ast.AugAssign)) else ():
+                if not (
+                    isinstance(t, ast.Subscript)
+                    and getattr(t.value, "attr", None) == "settings"
+                ):
+                    continue
+                index = t.slice
+                # Python 3.8 wraps the subscript in an ast.Index
+                if isinstance(index, getattr(ast, "Index", ())):
+                    index = index.value
+                key = getattr(index, "value", None)
+                if (control and key not in CONTROL_SETTINGS) or (
+                    key in rules and os.path.basename(path) != "TWCMaster.py"
+                ):
+                    found.append(
+                        "%s:%d: settings[%r] assigned; use setSettings"
+                        % (path, node.lineno, key)
+                    )
+    return found
+
+
 def commentReferences(sources):
     # Comments say why the code is as it is; phases and issue or PR numbers
     # belong in commit messages. Comments and docstrings only: CSS colours
@@ -199,6 +248,7 @@ def main():
         + registryForget()
         + oneDistributor(trees)
         + serialWrites(trees)
+        + settingWrites(trees)
         + commentReferences(sources)
     )
     for line in found:

@@ -106,8 +106,11 @@ def _post(master, path, body):
 def test_the_form_and_the_api_store_the_same_monday_2230_to_0615_late_schedule():
     # Catches the form truncating times to the hour and being unable to set
     # flex start, and the form leaving the old per-day tree behind
+    from TWCManager.TWCMaster import TWCMaster
+
     def stored(path, body):
-        master = Mock(settings={"Schedule": {}}, settingsLock=threading.RLock())
+        master = TWCMaster("AB", {"config": {"wiringMaxAmpsAllTWCs": 32}})
+        master.settings["Schedule"] = {}
         _post(master, path, body)
         return master.settings
 
