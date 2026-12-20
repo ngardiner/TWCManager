@@ -33,7 +33,11 @@ def targetsFor(master, vin: Optional[str], capability=C.STOP_CHARGING) -> List:
 
 def _apply(master, vehicle, limit, decision, restore=False) -> None:
     # The policy's limit, or RELEASE; a departure's restore of the outside
-    # limit. Either wants nothing once we hold no limit
+    # limit. Either wants nothing once we hold no limit. A held car takes its
+    # request's limit instead, and the hold starting or ending is a decision
+    if not restore:
+        limit = master.chargeRequests.limitFor(vehicle, limit)
+        decision = decision or vehicle.key in master.chargeRequests.changed
     if limit is None and vehicle.vin not in master.heldLimits.holding():
         master.desired.clear(vehicle.key, CHARGE_LIMIT)
     elif restore:

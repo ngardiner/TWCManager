@@ -123,6 +123,10 @@ class ChargeRequests:
         # changed first: a reader that sees the new holds sees their changes
         self.changed, self.holds = frozenset(before.keys() ^ holds.keys()), holds
 
+    def drop(self):
+        # Every car follows the site policy; latches are left as stored
+        self.changed, self.holds = frozenset(self.holds), {}
+
     def _demands(self, now, rules, supply):
         # Each plugged-in car under each late rule, by (key, rule), with a
         # charging point or not

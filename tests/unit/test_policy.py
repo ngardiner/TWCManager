@@ -890,3 +890,65 @@ class TestPolicyIntervalConfig:
             p = self.make(value)
         assert p.policyCheckInterval == threading.TIMEOUT_MAX
         assert log.warning.called
+
+
+def _entry(name, **extra):
+    return dict(name=name, match=["none"], condition=["eq"], value=[1], **extra)
+
+
+def _policy(monkeypatch, config):
+    from TWCManager.Policy.Policy import Policy
+
+    master = Mock()
+    master.config = {"config": {}, "policy": config}
+    master.settings = {}
+    master.getModulesByType = Mock(return_value=[])
+    return Policy(master)
+
+
+@pytest.mark.parametrize(
+    "config, expected",
+    [
+        (
+            {"extend": {"emergency": [_entry("Grid Offline")], "before": [_entry("Storm Watch")]}},
+            {"Grid Offline": True, "Charge Now": True, "Storm Watch": False,
+             "Scheduled Charging": False, "Non Scheduled Charging": False},
+        ),
+        # the owner's form: an empty override list means the extensions
+        ({"override": [], "extend": {"emergency": [_entry("Outage")]}}, {"Outage": True}),
+        ({"extend": {"emergency": [_entry("Soft", overrides_requests=False)]}}, {"Soft": False}),
+        (
+            {"override": [_entry("Outage"), _entry("Scheduled Charging"), _entry("Rest")]},
+            {"Outage": True, "Scheduled Charging": False, "Rest": False},
+        ),
+        ({"override": [_entry("Outage"), _entry("Charge Now")]}, {"Outage": False, "Charge Now": True}),
+    ],
+)
+def test_which_policies_override_requests(monkeypatch, config, expected):
+    p = _policy(monkeypatch, config)
+    marks = {e["name"]: bool(e.get("overrides_requests")) for e in p.charge_policy}
+    assert {k: marks[k] for k in expected} == expected
+
+
+def test_default_policies_stay_defaults_on_the_policy_page(monkeypatch):
+    # The Policy page tells a replaced list by no entry equalling a default
+    from TWCManager.Control.Views import policyLayout
+
+    p = _policy(monkeypatch, {})
+    assert "Custom" not in {b.get("category") for b in policyLayout(p)}
+
+
+def test_an_overriding_policy_tells_requests_it_blocks(monkeypatch):
+    p = _policy(monkeypatch, {"extend": {"emergency": [_entry("Grid Offline")]}})
+    update = p.master.chargeRequests.update
+    p.enforcePolicy(p.getPolicyByName("Grid Offline"))
+    p.enforcePolicy(p.getPolicyByName("Non Scheduled Charging"))
+    assert [c.args[1] for c in update.call_args_list] == ["Grid Offline", None]
+
+
+def test_a_failing_request_pass_still_enforces_the_policy_limit(monkeypatch):
+    # Departure restores ride on setPolicyLimit: one bad pass must not stop them
+    p = _policy(monkeypatch, {})
+    p.master.chargeRequests.update.side_effect = RuntimeError("registry")
+    p.enforcePolicy(p.getPolicyByName("Non Scheduled Charging"))
+    assert p.master.chargeRequests.drop.called and p.master.setPolicyLimit.called
