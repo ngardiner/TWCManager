@@ -279,14 +279,10 @@ class Policy:
 
         # Determine which value to set the charging to
         if "charge_amps" in policy:
-            if policy["charge_amps"] == "value":
-                self.master.setMaxAmpsToDivideAmongSlaves(int(policy["value"]))
-                logger.debug("Charge at %.2f" % int(policy["value"]))
-            else:
-                self.master.setMaxAmpsToDivideAmongSlaves(
-                    self.policyValue(policy["charge_amps"])
-                )
-                logger.debug("Charge at %.2f" % self.policyValue(policy["charge_amps"]))
+            self.master.setMaxAmpsToDivideAmongSlaves(
+                self.policyValue(policy["charge_amps"])
+            )
+            logger.debug("Charge at %.2f" % self.policyValue(policy["charge_amps"]))
 
         # If a background task is defined for this policy, queue it
         bgt = policy.get("background_task", None)

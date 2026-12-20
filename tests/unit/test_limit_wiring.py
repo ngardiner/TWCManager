@@ -62,8 +62,8 @@ def test_departure_restores_a_held_limit_for_an_absent_car_once():
 def test_policy_thread_calls_set_policy_limit():
     from TWCManager.Policy.Policy import Policy
     m, r, v, c = setup(ble(O.Outcome(O.DONE))); seen = []; m.setPolicyLimit = lambda limit, transition: seen.append((limit, transition))
-    p = Policy(m); p.enforcePolicy({"name": "Charge Now", "charge_amps": "value", "value": 10, "charge_limit": 80})
-    p.enforcePolicy({"name": "Charge Now", "charge_amps": "value", "value": 10})
+    p = Policy(m); p.enforcePolicy({"name": "Charge Now", "charge_amps": 10, "charge_limit": 80})
+    p.enforcePolicy({"name": "Charge Now", "charge_amps": 10})
     assert seen == [(80, True), (None, False)]
 
 # Wiring

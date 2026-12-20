@@ -54,8 +54,8 @@ def test_a_policy_with_allowed_flex_evaluates_without_error():
         "name": "Track Green Energy",
         "match": [],
         "condition": [],
-        "charge_amps": "value",
-        "value": 10,
+        "charge_amps": 10,
+        "value": [],
         "allowed_flex": 5,
     }
     m.config["policy"] = {"override": [green]}
