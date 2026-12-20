@@ -18,7 +18,7 @@ import random
 import requests
 import bisect
 import itertools
-from TWCManager.ChargeRules.Requests import ChargeRequests
+from TWCManager.ChargeRules.Requests import ChargeRequests, PointFact
 from TWCManager.Logging.LoggerFactory import LoggerFactory
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry, isAnonKey
 from TWCManager.Vehicle.Providers.Order import ProviderOrder
@@ -95,19 +95,20 @@ def _budgetsOf(point, budgets) -> set:
     return budgets.keys() & {"all", *point.controllers}
 
 
-def waterLevel(points, watts) -> dict:
-    # Each point at clamp(L, min, max) amps at its own voltage, L such that
+def waterLevel(points, watts, floors=None) -> dict:
+    # Each point at clamp(L, low, max) amps at its own voltage, L such that
     # the watts sum to watts, or all at maximum: one pass up the sorted
-    # limits, the sum climbing at the slope of the points between theirs
-    span = {
-        p: [p.convertWattsToAmps(w) for w in (p.minPower, p.maxPower)] for p in points
-    }
+    # limits, the sum climbing at the slope of the points between theirs.
+    # A point's low is its minimum, or its floor where that is higher
+    floors = floors or {}
+    low = {p: min(max(p.minPower, floors.get(p, 0)), p.maxPower) for p in points}
+    span = {p: [p.convertWattsToAmps(w) for w in (low[p], p.maxPower)] for p in points}
     marks = sorted(
         (a, p.convertAmpsToWatts(sign))
         for p in points
         for a, sign in zip(span[p], (1, -1))
     )
-    level, used, slope = marks[0][0], sum(p.minPower for p in points), 0
+    level, used, slope = marks[0][0], sum(low.values()), 0
     for amps, change in marks:
         if used + slope * (amps - level) >= watts:
             level += (watts - used) / slope if slope else 0
@@ -130,7 +131,8 @@ class TWCMaster:
     consumptionValues = {}
     consumptionAmpsValues = {}
     generationValues = {}
-    # The house's present headroom under maxAmpsAllowedFromGrid; None is no cap
+    # What the house's draw leaves of maxAmpsAllowedFromGrid (the wiring's
+    # amps when that is not set); None until first measured
     gridAllowanceAmps = None
     lastkWhMessage = time.time()
     lastkWhPoll = 0
@@ -500,11 +502,15 @@ class TWCMaster:
 
     def getMaxAmpsToDivideAmongSlaves(self):
         if self.maxAmpsToDivideAmongSlaves > self.limitAmpsToDivideAmongSlaves:
-            return self.limitAmpsToDivideAmongSlaves
-        elif self.maxAmpsToDivideAmongSlaves > 0:
-            return self.maxAmpsToDivideAmongSlaves
+            amps = self.limitAmpsToDivideAmongSlaves
         else:
-            return 0
+            amps = max(self.maxAmpsToDivideAmongSlaves, 0)
+        # Held cars get their rate whatever the policy offers, within the
+        # wiring and the grid allowance. The limit cannot cap them: a green
+        # policy lifts it to the wiring, as it offers surplus alone
+        held = self.convertWattsToAmps(self.chargeRequests.heldWatts())
+        caps = (self.config["config"]["wiringMaxAmpsAllTWCs"], self.gridAllowanceAmps)
+        return max(amps, min(held, *(c for c in caps if c is not None)))
 
     def getModuleByName(self, name):
         module = self.modules.get(name)
@@ -717,14 +723,14 @@ class TWCMaster:
         """
         try:
             points = self.chargingPoints()
-            seated, held, shared, budgets = self._admit(points)
+            seated, held, shared, budgets, floors = self._admit(points)
             # The seated points share what the held ones leave at one water
             # level. Where a budget would be exceeded, its points share it
             # alone, the rest what remains. Minimums held past a budget leave
             # it below zero, which only its own seated points can exceed
             given = dict(held)
             while seated:
-                share = waterLevel(seated, shared["all"])
+                share = waterLevel(seated, shared["all"], floors)
                 spent = {
                     b: sum(w for p, w in share.items() if b in _budgetsOf(p, shared))
                     for b in shared
@@ -733,7 +739,7 @@ class TWCMaster:
                 group = seated
                 if over:
                     group = [p for p in seated if over in _budgetsOf(p, shared)]
-                    share = waterLevel(group, shared[over])
+                    share = waterLevel(group, shared[over], floors)
                 for p in group:
                     given[p] = share[p]
                     for budget in _budgetsOf(p, shared):
@@ -755,6 +761,8 @@ class TWCMaster:
                         for q, w in taken.items()
                         if q is not p and budget in _budgetsOf(q, budgets)
                     )
+                    # A held point may get less than its hold for a pass;
+                    # its rate is replanned to make that up
                     watts = min(watts, max(budgets[budget] - others, p.minPower))
                 given[p] = watts
             # Points neither admitted nor held get a target of 0. For an idle Gen2 TWC that
@@ -766,6 +774,13 @@ class TWCMaster:
             offers = [(p, given.get(p, 0)) for p in points if not p.isReadOnly]
             for point, watts in offers:
                 point.setTargetPower(watts)
+            self.pointFacts = {
+                k: PointFact(
+                    p.maxPower, p.minPower, frozenset(_budgetsOf(p, budgets) - {"all"})
+                )
+                for p, _ in offers
+                for k in _carsAt(p)
+            }
         except Exception:
             # Nothing is woken or started on an admission not acted on
             self.admission = frozenset()
@@ -789,8 +804,13 @@ class TWCMaster:
         # point that does not fit is held at its minimum too, unless it is a
         # Gen2, while the start and stop delay decides whether the want of
         # room lasts.
-        # Returns the seated, the held (each at its minimum, in watts), what
-        # the budgets leave the seated to share, and the budgets.
+        # A point with held cars needs their rate, its floor, and goes first.
+        # Where the floors on a budget exceed it, the cars are behind: each
+        # floor's part above its minimum shrinks in proportion until they fit,
+        # so every held car keeps charging.
+        # Returns the seated, the held (each at its minimum or floor, in
+        # watts), what the budgets leave the seated to share, the budgets,
+        # and the floors.
         # The policy's amps convert at the voltage the TWCs measure, as they
         # convert back
         available = self.convertAmpsToWatts(self.getMaxAmpsToDivideAmongSlaves())
@@ -799,6 +819,20 @@ class TWCMaster:
         willing = {v.key for v in cars if v.vin and wouldCharge(self, v)}
         self._willing = willing
         left, shared, seated, standby, held = dict(budgets), dict(budgets), [], [], {}
+        holds = self.chargeRequests.holds
+        floors = {
+            p: min(max(p.minPower, sum(holds[k].watts for k in ks)), p.maxPower)
+            for p in points
+            if not p.isReadOnly and (ks := _carsAt(p) & holds.keys())
+        }
+        for budget, watts in budgets.items():
+            on = [p for p in floors if budget in _budgetsOf(p, budgets)]
+            above = sum(floors[p] - p.minPower for p in on)
+            spare = watts - sum(p.minPower for p in on)
+            if above > max(spare, 0):
+                scale = max(spare, 0) / above
+                for p in on:
+                    floors[p] = p.minPower + (floors[p] - p.minPower) * scale
 
         def wanted(p):
             return p.wantsToCharge or _carsAt(p) & willing
@@ -809,14 +843,19 @@ class TWCMaster:
             for budget in _budgetsOf(p, shared):
                 shared[budget] -= need
 
-        for p in sorted(points, key=lambda p: (not wanted(p), not _drawing(p))):
+        for p in sorted(
+            points, key=lambda p: (p not in floors, not wanted(p), not _drawing(p))
+        ):
             if p.isReadOnly:
                 continue
-            need = p.minPower
+            need = floors.get(p, p.minPower)
             if p.maxPower < need <= left["all"] and wanted(p):
                 self._noteRefusedPoint(p, left["all"])
             elif need <= p.maxPower and all(
-                need <= left[b] for b in _budgetsOf(p, left)
+                # Allow for rounding: held floors that just fit came to the
+                # supply as watts, then amps, then watts again
+                need <= left[b] + 1e-6
+                for b in _budgetsOf(p, left)
             ):
                 # One cut to its minimum stays there until room has held, or
                 # power at the edge would re-rate it each pass
@@ -841,7 +880,7 @@ class TWCMaster:
             # A car on no point of ours may start on what is left
             admission |= {v.key for v in cars}.difference(*map(_carsAt, points))
         self.admission = frozenset(admission)
-        return seated, held, shared, budgets
+        return seated, held, shared, budgets, floors
 
     # The cars cut to their minimum for want of room, swapped whole
     _cut = frozenset()

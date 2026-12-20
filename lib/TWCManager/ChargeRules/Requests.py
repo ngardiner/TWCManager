@@ -160,7 +160,7 @@ class ChargeRequests:
                     amps = master.convertWattsToAmps(fact.maxWatts)
                     factor = master.getRealPowerFactor(amps)
                     wattHours = max(target - (soc or 0), 0) * perPercent / factor
-                    budgets = fact.budgets | {"grid", "rule:" + rule.id} & supply.keys()
+                    budgets = fact.budgets | {"site", "rule:" + rule.id} & supply.keys()
                     demand = Planner.Demand(
                         car.key,
                         rule.id,
@@ -176,9 +176,10 @@ class ChargeRequests:
         # The latches kept or begun this pass, and the holds they make
         master, rules = self.master, self.rules()
         supply = {k: w for k, w in master._budgets().items() if w != math.inf}
-        grid = master.gridAllowanceAmps
-        if grid is not None and master.config["config"].get("maxAmpsAllowedFromGrid"):
-            supply["grid"] = master.convertAmpsToWatts(grid)
+        grid = master.gridAllowanceAmps  # the wiring's where no grid limit is set
+        site = master.config["config"]["wiringMaxAmpsAllTWCs"]
+        site = site if grid is None else min(site, grid)
+        supply["site"] = master.convertAmpsToWatts(site)
         for rule in rules:
             if rule.amps:
                 supply["rule:" + rule.id] = master.convertAmpsToWatts(rule.amps)

@@ -409,16 +409,20 @@ def check_green_energy():
 
     master.pollEMS()
 
+    # Held cars draw from the grid under any policy, so the allowance is
+    # measured every run
+    gridMax = config["config"].get("maxAmpsAllowedFromGrid")
+    master.gridAllowanceAmps = (
+        master.getMaxAmpsForTargetGridUsage(gridMax)
+        if gridMax
+        else config["config"]["wiringMaxAmpsAllTWCs"]
+    )
     # Set max amps iff charge_amps isn't specified on the policy.
     if master.getModuleByName("Policy").policyIsGreen():
         master.setMaxAmpsToDivideAmongSlaves(master.getMaxAmpsForTargetGridUsage())
         master.setLimitAmpsToDivideAmongSlaves(config["config"]["wiringMaxAmpsAllTWCs"])
-    elif config.get("config", {}).get("maxAmpsAllowedFromGrid", None):
-        master.setLimitAmpsToDivideAmongSlaves(
-            master.getMaxAmpsForTargetGridUsage(
-                config["config"]["maxAmpsAllowedFromGrid"]
-            )
-        )
+    elif gridMax:
+        master.setLimitAmpsToDivideAmongSlaves(master.gridAllowanceAmps)
 
 
 def update_statuses():
