@@ -71,7 +71,7 @@ def test_a_latched_car_away_is_not_held_and_gets_its_outside_limit_back():
     from TWCManager.ChargeRules.Requests import PointFact
     m, r, v, c = setup(ble(O.Outcome(O.DONE))); v.observe("chargeLimit", 60, "TeslaBLE"); req = m.chargeRequests
     m.settings.update(scheduledAmpsMax=32, scheduledAmpsStartHour=20, scheduledAmpsEndHour=7, scheduledAmpsDaysBitmap=0x7F, scheduledAmpsFlexStart=1)
-    m.config["config"]["scheduledLimit"] = 80; m.pointFacts = {VIN: PointFact(32 * 240, 6 * 240, frozenset({"Gen2TWCs"}))}
+    m.config["config"]["scheduledLimit"] = 80; m.pointFacts = {VIN: PointFact(32 * 240, 6 * 240, frozenset({"Gen2TWCs"}), 32 * 240)}
     night = datetime(2026, 12, 22, 5, 0)                                        # too late to wait: the car latches at once
     req.update(night, None); m.setPolicyLimit(None, transition=False); r.pass_()
     assert m.heldLimits.get(VIN) == HeldLimit(60, 80)                          # the rule's limit, saved like a policy's

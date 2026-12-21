@@ -34,6 +34,11 @@ possible.
   finish while sharing it.
 - A car with no battery reading is assumed to be empty, so it starts early
   rather than finishing late.
+- A car slows its own charging above 92%, sooner on a faster circuit, and its
+  last point takes up to an hour, so a target above 92% gets extra time. Once
+  a car is charging toward its target, the plan uses the car's own time to
+  full instead (on Fleet Telemetry, when the config includes
+  `TimeToFullCharge`).
 - The target is the Scheduled Charging charge limit if you set one
   (`scheduledLimit`, see [Policy Customization](PolicyCustomization.md)),
   otherwise the car's own limit.

@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from TWCManager.ChargeRules.Planner import Demand, heldWatts, slack
+from TWCManager.ChargeRules.Planner import Demand, heldWatts, owedWattHours, slack
 from TWCManager.ChargeRules.Rule import Window
 
 NOW = datetime(2026, 1, 5, 22, 0)
@@ -90,3 +90,24 @@ def test_slack_counts_only_available_time():
 )
 def test_held_watts(wh, hours, expected):
     assert heldWatts(wh, hours, 7200, minWatts=1440) == expected
+
+
+@pytest.mark.parametrize(
+    "soc, target, full, car, expected",
+    [
+        # The car's maximum unknown, so the point's: 90 -> 92 one-for-one,
+        # then 92 -> 95 capped at 100%, 88% and 76% of full
+        (90, 95, 7000, 7000, 2 + 1 + 1 / 0.88 + 1 / 0.76),
+        # 92 -> 99 capped at 100% falling to 28%
+        (92, 99, 7000, 7000, 13.00916),
+        # The last point an hour at full: 7 points' worth
+        (98, 100, 7000, 7000, 1 / 0.28 + 7),
+        # A car half again above the point: its cap is under full only from 95
+        (92, 99, 7000, 10500, 3 + 7 / 6.72 + 7 / 5.46 + 7 / 4.2 + 7 / 2.94),
+        (100, 80, 7000, 7000, 0),  # past the target: nothing owed
+    ],
+)
+def test_owed_watt_hours(soc, target, full, car, expected):
+    # 1 kWh a point at full rate
+    owed = owedWattHours(soc, target, 1000, full, car)
+    assert owed == pytest.approx(expected * 1000, abs=0.1)

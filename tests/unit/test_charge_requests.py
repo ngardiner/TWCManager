@@ -22,6 +22,10 @@ VIN2 = "5YJ3E1EA1KF000002"
 # Monday noon; the late rule runs 20:00 to 07:00 every day
 MON = datetime(2026, 12, 21, 12, 0)
 TUE_7 = datetime(2026, 12, 22, 7, 0)
+# 92% -> 99% in points of full-rate time: the rate falls 12% a point, so
+# the seven take 13.0. The last point is an hour at the point's full rate
+TAPER = sum(1 / (1 - 0.12 * k) for k in range(7))
+HOUR = 32 * V
 LATE = {
     "scheduledAmpsMax": 32,
     "scheduledAmpsStartHour": 20,
@@ -52,7 +56,7 @@ def _master(monkeypatch, settings=LATE, limit=0):
     m.getModuleByName = lambda n: None
     m.getVoltageMeasurement = lambda: (V, 1)
     # Each car on a 32 A point on the Gen2 wiring
-    point = PointFact(32 * V, 6 * V, frozenset({"Gen2TWCs"}))
+    point = PointFact(32 * V, 6 * V, frozenset({"Gen2TWCs"}), 32 * V)
     m.pointFacts = {VIN: point, VIN2: point}
     monkeypatch.setattr(Presence, "pluggedHere", lambda m, v: True)
     return m
@@ -74,21 +78,21 @@ def _at(hour, minute=0, second=0):
 def test_a_car_latches_when_its_slack_runs_out_and_stays_latched_when_the_estimate_moves(
     monkeypatch,
 ):
-    # 50% -> 100% of 100 kWh at 7.68 kW, less 10% lost: 7.2 h, plus the
-    # margin, so the car must start by 23:31
+    # 50% -> 100% of 100 kWh at 7.68 kW, less 10% lost, with the taper and
+    # the last hour: 8.96 h, plus the margin, so the car must start by 21:47
     m = _master(monkeypatch)
     car = _car(m, 50)
     requests = ChargeRequests(m)
-    requests.update(_at(23, 0), None)
+    requests.update(_at(21, 30), None)
     assert requests.holds == {} and requests.changed == frozenset()
-    requests.update(_at(23, 45), None)
+    requests.update(_at(22, 0), None)
     assert set(requests.holds) == {VIN} and requests.changed == {VIN}
     # A higher reading leaves 4 h of slack: a planner without the latch
     # would stop the car now and start it again later
     car.observe("batteryLevel", 80, "t")
-    requests.update(_at(23, 50), None)
+    requests.update(_at(22, 5), None)
     assert set(requests.holds) == {VIN} and requests.changed == frozenset()
-    assert requests.status()[0]["plannedStart"] == _at(23, 45)
+    assert requests.status()[0]["plannedStart"] == _at(22, 0)
 
 
 def test_a_limit_we_hold_the_car_at_is_not_its_target(monkeypatch):
@@ -144,7 +148,7 @@ def test_a_latch_survives_restart(monkeypatch):
     m.settings = dict(LATE)
     requests = ChargeRequests(m)
     m.settings, facts, m.pointFacts = saved, m.pointFacts, {}
-    car.observe("batteryLevel", 80, "t")
+    car.observe("batteryLevel", 90, "t")
     requests.update(_at(23, 50), None)
     assert set(requests.holds) == {VIN}
     # Rated as soon as its point is known, at the floor of half its rate
@@ -167,33 +171,35 @@ def test_an_overriding_policy_drops_holds_and_keeps_latches(monkeypatch):
 
 
 def test_the_held_rate_is_not_rerated_inside_five_minutes(monkeypatch):
-    # Latched at the point's full rate; at 80% it needs 20 kWh / 0.9 over
-    # the time left, in real watts, so more watts offered at a 0.9 factor
+    # Latched at the point's full rate; at 90% it owes 2 points, the taper
+    # and the last hour; the points in real watts, so more watts offered at a
+    # 0.9 factor
     m = _master(monkeypatch)
     m.config["config"].update(realPowerFactorMinAmps=0.9, realPowerFactorMaxAmps=0.9)
     car = _car(m, 50)
     requests = ChargeRequests(m)
     requests.update(_at(3, 0), None)
     assert requests.holds[VIN].watts == pytest.approx(32 * V)
-    car.observe("batteryLevel", 80, "t")
+    car.observe("batteryLevel", 90, "t")
     requests.update(_at(3, 0, 30), None)
     assert requests.holds[VIN].watts == pytest.approx(32 * V)
     requests.update(_at(3, 5), None)
-    expected = 20e3 / 0.9 / (235 / 60) / 0.9
+    expected = ((2 + TAPER) * 1e3 / 0.9 / 0.9 + HOUR) / (235 / 60)
     assert requests.holds[VIN].watts == pytest.approx(expected)
 
 
 def test_a_shared_budget_is_planned_in_the_watts_it_offers(monkeypatch):
-    # 20 A of wiring, below the point's 32 A, at a 0.9 factor: 20% of
-    # 100 kWh, less 10% lost, takes 22.2 kWh real, so 24.7 kWh offered
+    # 20 A of wiring, below the point's 32 A, at a 0.9 factor: 7 points and
+    # the taper of 100 kWh, less 10% lost, take 22.2 kWh real, so 24.7 kWh
+    # offered, and the last hour at the point's full rate
     m = _master(monkeypatch)
     m.config["config"].update(
         wiringMaxAmpsAllTWCs=20, realPowerFactorMinAmps=0.9, realPowerFactorMaxAmps=0.9
     )
-    _car(m, 80)
+    _car(m, 85)
     requests = ChargeRequests(m)
     requests.update(_at(23, 0), None)
-    need = timedelta(hours=20 * 1000 / 0.9 / 0.9 / (20 * V))
+    need = timedelta(hours=((7 + TAPER) * 1000 / 0.9 / 0.9 + HOUR) / (20 * V))
     start = requests.status()[0]["plannedStart"]
     assert abs(start - (TUE_7 - timedelta(minutes=15) - need)) < timedelta(seconds=1)
 
@@ -224,16 +230,18 @@ def new_york():
 
 @pytest.mark.skipif(not hasattr(time, "tzset"), reason="needs time.tzset")
 def test_a_spring_forward_night_is_planned_in_real_hours(monkeypatch, new_york):
-    # 40% of 100 kWh, less 10% lost, at 7.68 kW is 5.79 h, plus the margin:
-    # 07:00 is an hour nearer than the clock says, so start by 23:57
+    # 60% -> 100% of 100 kWh, less 10% lost, at 7.68 kW is 7.51 h with the
+    # taper and the last hour, plus the margin: 07:00 is an hour nearer
+    # than the clock says, so start by 22:14
     m = _master(monkeypatch)
     _car(m, 60)
     requests = ChargeRequests(m)
-    requests.update(datetime(2026, 3, 7, 23, 50), None)
+    requests.update(datetime(2026, 3, 7, 22, 10), None)
     assert requests.holds == {}
-    requests.update(datetime(2026, 3, 7, 23, 59), None)
-    # Rated for the 6 h 1 m truly left
-    assert requests.holds[VIN].watts == pytest.approx(40e3 / 0.9 / (6 + 1 / 60))
+    requests.update(datetime(2026, 3, 7, 22, 20), None)
+    # Rated for the 7 h 40 m truly left
+    expected = ((32 + TAPER) * 1e3 / 0.9 + HOUR) / (7 + 40 / 60)
+    assert requests.holds[VIN].watts == pytest.approx(expected)
 
 
 @pytest.mark.parametrize(
@@ -268,7 +276,7 @@ def test_garbage_in_stored_latches_is_dropped(monkeypatch, stored):
     [
         # 10 kWh / 0.9 over the 4 h left, under the rule's 12 A, above half
         # of it but below half the point's 32 A
-        (12, [90], _at(3), [10e3 / 0.9 / 4]),
+        (12, [80], _at(3), [10e3 / 0.9 / 4]),
         # Two cars that each need more than the rule's 20 A share it
         (20, [50, 50], _at(20), [10 * V, 10 * V]),
     ],
@@ -276,7 +284,8 @@ def test_garbage_in_stored_latches_is_dropped(monkeypatch, stored):
 def test_a_rules_amps_cap_what_its_cars_are_held_at(
     monkeypatch, amps, levels, at, watts
 ):
-    m = _master(monkeypatch, dict(LATE, scheduledAmpsMax=amps))
+    # To 90%, short of the taper
+    m = _master(monkeypatch, dict(LATE, scheduledAmpsMax=amps), limit=90)
     for vin, level in zip((VIN, VIN2), levels):
         _car(m, level, vin)
     requests = ChargeRequests(m)
@@ -333,8 +342,9 @@ def test_a_cars_pack_is_learned_from_its_charging(monkeypatch, readings, pack):
 def test_a_car_is_planned_from_its_reported_or_learned_pack(
     monkeypatch, reported, pack
 ):
-    # 50% -> 100% of a learned 50 kWh, less 10% lost, at 7.68 kW: 3.62 h,
-    # plus the margin, so start by 03:08, not the setting's 23:31
+    # 50% -> 100% of a learned 50 kWh, less 10% lost, at 7.68 kW, with the
+    # taper and the last hour: 4.98 h, plus the margin, so start by 01:46,
+    # not the setting's 21:47
     learned = VehicleRegistry({})
     car = learned.getOrCreate(VIN, "t")
     for energy, level in [(0, 40), (25, 91)]:
@@ -346,6 +356,47 @@ def test_a_car_is_planned_from_its_reported_or_learned_pack(
         car.observe("nominalPackKWh", reported, "FleetTelemetryMQTT")
     requests = ChargeRequests(m)
     requests.update(_at(23, 0), None)
-    need = timedelta(hours=pack * 500 / 0.9 / (32 * V))
+    need = timedelta(hours=(pack * 10 * (42 + TAPER) / 0.9 + HOUR) / (32 * V))
+    start = requests.status()[0]["plannedStart"]
+    assert abs(start - (TUE_7 - timedelta(minutes=15) - need)) < timedelta(seconds=1)
+
+
+@pytest.mark.parametrize(
+    "state, limit, age, offered, hours",
+    [
+        # 2 h at the 16 A it draws of 16 A offered: 7.68 kWh, 1 h at the
+        # point's 32 A
+        ("Charging", 80, 0, 16, 1),
+        # Drawing 16 A of 32 A offered, it is capping itself: more would not
+        # shorten its 2 h
+        ("Charging", 80, 0, 32, 2),
+        # Otherwise 30% of 100 kWh, less 10% lost, at 7.68 kW: 4.34 h. The
+        # car's time is to its own 90, not the rule's 80
+        ("Charging", 90, 0, 16, 4.3403),
+        # A car not charging has no time of its own to give
+        ("Stopped", 80, 0, 16, 4.3403),
+        # Nor is a time read ten minutes ago still the car's
+        ("Charging", 80, 600, 16, 4.3403),
+    ],
+)
+def test_a_charging_car_is_planned_from_its_own_time_to_full(
+    monkeypatch, state, limit, age, offered, hours
+):
+    m = _master(monkeypatch, limit=80)
+    m.pointFacts[VIN] = m.pointFacts[VIN]._replace(offered=offered * V)
+    car = _car(m, 50)
+    at = time.time() - age
+    for field, value in [
+        ("chargingState", state),
+        ("chargeLimit", limit),
+        ("timeToFullCharge", 2.0),
+        ("actualCurrent", 16),
+        ("voltage", V),
+        ("phases", 1),
+    ]:
+        car.observe(field, value, "t", at=at)
+    requests = ChargeRequests(m)
+    requests.update(_at(23, 0), None)
+    need = timedelta(hours=hours)
     start = requests.status()[0]["plannedStart"]
     assert abs(start - (TUE_7 - timedelta(minutes=15) - need)) < timedelta(seconds=1)

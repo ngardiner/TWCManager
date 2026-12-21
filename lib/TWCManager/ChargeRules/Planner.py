@@ -8,12 +8,19 @@ full rate. The tightest of these sets how long a car can still wait.
 """
 
 import datetime
+import math
 from typing import Dict, FrozenSet, List, NamedTuple, Sequence, Tuple
 
 from TWCManager.ChargeRules.Rule import Window, between
 
-# Room for a slow start, a missed poll or a car that tapers near full
+# Room for a slow start or a missed poll
 MARGIN = datetime.timedelta(minutes=15)
+# The last points charge slower: from TAPER_FROM the car caps its own
+# current, each point TAPER_FALL of its maximum lower than the one before,
+# and the last, while the cells balance, takes LAST_POINT whatever the rate.
+# Fitted to one car's TeslaMate history: 20 AC sessions to 100%, 2023-2026
+TAPER_FROM, TAPER_FALL = 92, 0.12
+LAST_POINT = datetime.timedelta(minutes=60)
 
 
 class Demand(NamedTuple):
@@ -75,6 +82,26 @@ def slack(
         pair = (x.key, x.rule)
         result[pair] = max(result[pair], between(now, x.opens))
     return result
+
+
+def owedWattHours(
+    soc: float, target: float, perPoint: float, fullWatts: float, carWatts: float
+) -> float:
+    """The energy from soc to target, counted in full-rate time. A point
+    below TAPER_FROM costs perPoint; above it, more where the car's cap, a
+    falling share of its maximum carWatts, is under fullWatts; the last,
+    LAST_POINT at fullWatts."""
+
+    def ahead(low, high):
+        # The part of low..high still to charge
+        return max(min(high, target) - max(low, soc), 0)
+
+    points = ahead(-math.inf, TAPER_FROM)
+    for level in range(TAPER_FROM, 99):
+        cap = carWatts * (1 - TAPER_FALL * (level - TAPER_FROM))
+        points += ahead(level, level + 1) * max(1, fullWatts / max(cap, 1))
+    hours = ahead(99, 100) * LAST_POINT / datetime.timedelta(hours=1)
+    return points * perPoint + hours * fullWatts
 
 
 def heldWatts(

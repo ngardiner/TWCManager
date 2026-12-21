@@ -16,11 +16,15 @@ from typing import FrozenSet, NamedTuple, Optional
 from TWCManager.ChargeRules import Planner
 from TWCManager.ChargeRules.Rule import Rule, between, legacyRule, number, windows
 from TWCManager.Vehicle import Presence
+from TWCManager.Vehicle.Phases import carPhases
+from TWCManager.Vehicle.Providers.Provider import vehicleMaxAmps
+from TWCManager.Vehicle.Registry.Fields import READ_MAX_AGE
 
 logger = logging.getLogger(__name__.split(".")[0] + ".ChargeRules")
 
 CHARGE_EFFICIENCY = 0.9
 REPLAN_SECS = 300
+SELF_CAPPED = 0.9  # of its offer
 KEY = "chargeRequests"
 
 
@@ -28,6 +32,7 @@ class PointFact(NamedTuple):
     maxWatts: float
     minWatts: float
     budgets: FrozenSet[str]
+    offered: float  # its target as last distributed
 
 
 class Hold(NamedTuple):
@@ -62,6 +67,27 @@ def _latch(entry):
         return Latch(rule, end, start) if isinstance(rule, str) and naive else None
     except (TypeError, KeyError, ValueError):
         return None
+
+
+def _reportedNeed(car, target, fact):
+    # The offered Wh a charging car's own time to its limit implies, when that
+    # limit is the target: its time already allows for its taper. Its amps by
+    # its volts are apparent watts, as the plan counts them
+    age = car.age("timeToFullCharge")
+    if age is None or age > READ_MAX_AGE or car.value("chargingState") != "Charging":
+        return None
+    if number(car.value("chargeLimit")) != target:
+        return None
+    fields = ("timeToFullCharge", "actualCurrent", "voltage")
+    hours, amps, volts = (number(car.value(f), 0) for f in fields)
+    watts = amps * volts * (carPhases(car) or 1)
+    if hours <= 0 or watts <= 0:
+        return None
+    # A car drawing well under its offer is capping itself, so more would not
+    # shorten its time. A tenth clears whole-amp rounding; a taper step is 12%.
+    # A car on fewer phases than its point offers looks capped too: planned at
+    # full rate, it starts early
+    return hours * (fact.maxWatts if watts < SELF_CAPPED * fact.offered else watts)
 
 
 def _stored(latches):
@@ -164,9 +190,18 @@ class ChargeRequests:
                     # each delivers the power factor's share at the car
                     amps = master.convertWattsToAmps(fact.maxWatts)
                     factor = master.getRealPowerFactor(amps)
-                    # Wh from the wall per point of charge
-                    perPercent = row["packKWh"] * 10 / CHARGE_EFFICIENCY
-                    wattHours = max(target - (soc or 0), 0) * perPercent / factor
+                    # Wh offered per point of charge
+                    perPoint = row["packKWh"] * 10 / CHARGE_EFFICIENCY / factor
+                    # The car's own maximum where known, else the point's
+                    carAmps = vehicleMaxAmps(car, {"wiringMaxAmpsPerTWC": amps})
+                    estimate = Planner.owedWattHours(
+                        soc or 0,
+                        target,
+                        perPoint,
+                        fact.maxWatts,
+                        master.convertAmpsToWatts(carAmps),
+                    )
+                    wattHours = _reportedNeed(car, target, fact) or estimate
                     budgets = fact.budgets | {"site", "rule:" + rule.id} & supply.keys()
                     demand = Planner.Demand(
                         car.key,

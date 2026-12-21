@@ -736,9 +736,12 @@ class TWCMaster:
                 point.setTargetPower(watts)
             self.pointFacts = {
                 k: PointFact(
-                    p.maxPower, p.minPower, frozenset(_budgetsOf(p, budgets) - {"all"})
+                    p.maxPower,
+                    p.minPower,
+                    frozenset(_budgetsOf(p, budgets) - {"all"}),
+                    watts,
                 )
-                for p, _ in offers
+                for p, watts in offers
                 for k in _carsAt(p)
             }
         except Exception:
