@@ -6,8 +6,14 @@ TWCManager.egg-info/
 .idea/
 venv/
 .DS_Store
-# Root-level markdown files (scratch notes, plans, CLAUDE.md, etc.)
+# Root-level markdown files (scratch notes, plans, CLAUDE.local.md, etc.)
 # Does not affect docs/ or any subdirectory
 /*.md
 .coverage
 test-results/
+# Agent guidance is tracked; per-user agent state is not
+!/AGENTS.md
+!/CLAUDE.md
+.claude/settings.local.json
+.claude/worktrees/
+.venv/
