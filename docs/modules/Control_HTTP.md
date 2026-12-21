@@ -6,18 +6,6 @@ The HTTP Control module allows control of the TWCManager Tesla Wall Charger cont
 
 The web-server is multi-threaded (ie, it can be managed by multiple clients simultaneously), but does not support HTTPS encryption. It listens on Port 8080 by default; see Configuration below.
 
-### HTTP Control Module vs IPC Web Interface
-
-HTTPControl is TWCManager's built-in web interface, and the only one TWCManager ships. The WebIPC module lets external scripts control TWCManager (see [WebIPC](Control_WebIPC.md)).
-   
-**Benefits of HTTPControl**
-
-   * Tightly integrated with the TWCManager controller. Less development lead-time to add functions.
-
-**Drawbacks of HTTPControl**
-
-   * Does not support HTTPS encryption.
-
 ### Status
 
 | Detail          | Value          |

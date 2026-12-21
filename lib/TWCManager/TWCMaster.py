@@ -470,14 +470,6 @@ class TWCMaster:
     def getBackgroundTasksLock(self):
         self.backgroundTasksLock.acquire()
 
-    def getChargeNowAmps(self):
-        # Returns the currently configured Charge Now Amps setting
-        chargenow = int(self.settings.get("chargeNowAmps", 0))
-        if chargenow > 0:
-            return chargenow
-        else:
-            return 0
-
     def getConsumptionOffset(self):
         # Start by reading the offset value from config, if it exists
         # This is a legacy value but it doesn't hurt to keep it
@@ -494,9 +486,6 @@ class TWCMaster:
                     self.settings["consumptionOffset"][offsetName]["value"]
                 )
         return offset
-
-    def getHourResumeTrackGreenEnergy(self):
-        return self.settings.get("hourResumeTrackGreenEnergy", -1)
 
     def getMasterTWCID(self):
         # This is called when TWCManager is in Slave mode, to track the
@@ -910,13 +899,6 @@ class TWCMaster:
 
     def getScheduledAmpsBatterySize(self):
         return self.settings.get("scheduledAmpsBatterySize", 100)
-
-    def getNonScheduledAmpsMax(self):
-        nschedamps = int(self.settings.get("nonScheduledAmpsMax", 0))
-        if nschedamps > 0:
-            return nschedamps
-        else:
-            return 0
 
     def getScheduledAmpsMax(self):
         schedamps = int(self.settings.get("scheduledAmpsMax", 0))
@@ -2184,10 +2166,6 @@ class TWCMaster:
     def setHomeLon(self, lon):
         with self.settingsLock:
             self.settings["homeLon"] = lon
-
-    def setHourResumeTrackGreenEnergy(self, hour):
-        with self.settingsLock:
-            self.settings["hourResumeTrackGreenEnergy"] = hour
 
     def setMasterTWCID(self, twcid):
         # This is called when TWCManager is in Slave mode, to track the

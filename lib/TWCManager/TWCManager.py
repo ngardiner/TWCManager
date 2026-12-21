@@ -90,7 +90,6 @@ modules_available = [
     "Vehicle.TeslaMateVehicle",
     "Vehicle.FleetTelemetryMQTT",
     "Vehicle.HomeAssistant",
-    "Control.WebIPCControl",
     "Control.HTTPControl",
     "Control.MQTTControl",
     #    "Control.OCPPControl",
