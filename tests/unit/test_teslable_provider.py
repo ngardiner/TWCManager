@@ -97,3 +97,13 @@ def test_reads_order_at_the_local_tier():
         o.register(p)
     (p,) = o.ordered(C.READ_CHARGE)
     assert p.name == "TeslaBLE" and p.cost(C.READ_CHARGE) == C.LOCAL
+
+
+def test_charge_state_reports_time_to_full_in_hours():
+    # tesla-control's ChargeState carries minutes; every other source, and
+    # the planner, read hours
+    ble, reg, master = make()
+    ble._fetch_state_json = lambda vin, kind: {
+        "chargeState": {"minutesToFullCharge": 90}
+    }
+    assert ble.get_charge_state(VIN)["timeToFullCharge"] == 1.5
