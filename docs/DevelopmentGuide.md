@@ -6,28 +6,37 @@ Welcome to TWCManager development, and a very big thank you for your contributio
 
 ## Testing & Developing
 
-The easiest way to maintan and test a TWCManager source tree is to run the TWCManager.py script directly from the repository directory. For example:
+Run TWCManager directly from a clone of the repository. You do not need to install it.
 
 ### Cloning Git Repository
 
 ```
 git clone https://github.com/ngardiner/TWCManager
 cd TWCManager
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt -r requirements-test.txt
 ```
 
-### Make changes
+`make venv-build` does the same, and also installs the package in editable mode.
 
-This is your working branch of the repository.
-
-### Running the script locally
+### Running from the clone
 
 ```
-./TWCManager.py
+.venv/bin/python ./twcmanager-cli.py
 ```
+
+- TWCManager reads `/etc/twcmanager/config.json`. If that file does not exist, it reads `config.json` in the current directory. To start from the example, copy `etc/twcmanager/config.json`.
+- `etc/twcmanager/.testconfig.json` uses the Dummy interface, so it runs with no TWC connected. It keeps its settings in `/tmp/twcmanager`; create `/tmp/twcmanager/log` and `/tmp/twcmanager/csv` first.
+- When run as root, TWCManager switches to the `twcmanager` user. That user must exist. Run it as your own user to skip this.
+- `PYTHONPATH=lib .venv/bin/python -m TWCManager` also works.
+
+### Running the tests
+
+See [tests/README.md](../tests/README.md). It lists the commands CI runs.
 
 ### Adding new python dependencies
 
-Python dependencies are documented in the setup.py script.
+List a new dependency in both `requirements.txt` and `install_requires` in `setup.py`. pip installs a package from `setup.py`; CI and the Docker image install from `requirements.txt`. Test-only dependencies go in `requirements-test.txt`.
 
 ### Release notes
 
@@ -49,30 +58,22 @@ A post release (`X.Y.Z.postN`) ships fixes from the `release/X.Y.Z` branch. Each
 
 ## Conventions
 
-### Debug Levels
+### Log levels
 
-Currently, there are inconsistent debug levels used throughout the project. This has been flagged as a high priority area of improvement. The following tables aim to clarify 
+TWCManager uses Python `logging`, with extra levels between `INFO` and `DEBUG`. `lib/TWCManager/LoggingLevels.py` defines them. The `logLevel` setting in `config.json` selects the lowest level that is shown.
 
-#### Core (TWCManager, TWCMaster, TWCSlave)
+| Level | Number | Use for |
+|---|---|---|
+| `ERROR` | 40 | A fault the user must fix, such as a module with a wrong configuration |
+| `WARNING` | 30 | A problem TWCManager can work around |
+| `INFO` | 20 | Messages a user wants in a normal log: start-up, policy changes, charging starts and stops |
+| `INFO2` to `INFO8` | 19 to 13 | More detail, step by step. Lower numbers are more detailed |
+| `INFO9` | 12 | Raw RS-485 messages, sent and received |
+| `DEBUG` | 10 | All other detail |
+| `DEBUG2` | 9 | More than all detail |
 
-| Debug Level | Used for |
-| ----------- | -------- |
-| 1           | Notification to users, initialization messages and errors |
-| 1           | Confirmation of policy selection |
-| 2           | Internal error/parameter issue eg missing value for *internal* function call |
-| 7           | Policy selection, module loaded |
-| 8           | Policy parameter comparison and non-selection of policy |
-| 10          | Loop entry, loop exit debugs |
-| 11          | Developer-defined debug checkpoints/output/etc |
-
-#### Modules (Control, EMS, Status)
-
-| Debug Level | Used for |
-| ----------- | -------- |
-| 1           | Critical error which prevents module functionality (eg. not configured / incorrect config |
-| 10          | Loop entry, loop exit debugs |
-| 11          | Developer-defined debug checkpoints/output/etc |
+Log the custom levels with `logger.log(logging.INFO4, ...)`. When `logLevel` is not set, TWCManager reads the older `debugLevel` setting: 0 is `ERROR`, 1 is `INFO`, 2 to 9 are `INFO2` to `INFO9`, 10 is `DEBUG` and 11 is `DEBUG2`.
 
 ### When working with persistent values (config/settings)
 
-The values which are stored in the config and settings dicts are interpreted from JSON storage after each restart. This can cause an issue, in that whilst they are a true representation of the data 
+The config and settings dicts are loaded from JSON at each start. JSON changes some Python types: dictionary keys become strings, and tuples become lists. A value can look different after a restart from the value that was saved. Code that reads a stored value must accept the form that JSON gives back.
