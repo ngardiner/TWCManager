@@ -81,7 +81,6 @@ class Policy:
             "charge_limit": "config.greenEnergyLimit",
         },
     ]
-    charge_policy = copy.deepcopy(default_policy)
     lastPolicyCheck = 0
     limitOverride = False
     master = None
@@ -96,6 +95,9 @@ class Policy:
         self._thread = None
         self.master = master
         self.config = self.master.config
+        # The config's extensions edit this list in place, so each instance
+        # needs its own.
+        self.charge_policy = copy.deepcopy(self.default_policy)
 
         # Override Charge Policy if specified
         config_policy = self.config.get("policy")
@@ -251,8 +253,12 @@ class Policy:
                 logger.log(logging.INFO8, "Policy conditions were not matched.")
                 continue
 
-        # No policy has matched; keep the current policy
-        self.enforcePolicy(self.getPolicyByName(self.active_policy))
+        # No policy has matched; keep the current policy. A custom policy
+        # list need not end in a catch-all, so until one matches there is
+        # no policy to keep and charging is left as it is.
+        current = self.getPolicyByName(self.active_policy)
+        if current:
+            self.enforcePolicy(current)
 
     def enforcePolicy(self, policy, updateLatch=False):
         transition = self.active_policy != str(policy["name"])
@@ -273,14 +279,10 @@ class Policy:
 
         # Determine which value to set the charging to
         if "charge_amps" in policy:
-            if policy["charge_amps"] == "value":
-                self.master.setMaxAmpsToDivideAmongSlaves(int(policy["value"]))
-                logger.debug("Charge at %.2f" % int(policy["value"]))
-            else:
-                self.master.setMaxAmpsToDivideAmongSlaves(
-                    self.policyValue(policy["charge_amps"])
-                )
-                logger.debug("Charge at %.2f" % self.policyValue(policy["charge_amps"]))
+            self.master.setMaxAmpsToDivideAmongSlaves(
+                self.policyValue(policy["charge_amps"])
+            )
+            logger.debug("Charge at %.2f" % self.policyValue(policy["charge_amps"]))
 
         # If a background task is defined for this policy, queue it
         bgt = policy.get("background_task", None)
@@ -466,10 +468,12 @@ class Policy:
                     return val
             return val
 
-        # For numeric comparisons, convert both values
-        if condition in ("gt", "gte", "lt", "lte"):
+        # A setting may be saved as a number or as its string; the two
+        # compare equal. Non-numeric strings pass through unchanged.
+        if condition in ("gt", "gte", "lt", "lte", "eq", "ne"):
             matchValue = to_number(matchValue)
             value = to_number(value)
+        if condition in ("gt", "gte", "lt", "lte"):
             # An unresolved reference (a module not loaded, a price not known)
             # never matches a numeric comparison
             if not all(isinstance(v, (int, float)) for v in (matchValue, value)):

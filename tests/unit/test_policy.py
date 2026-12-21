@@ -61,17 +61,11 @@ class TestPolicyConditionMatching:
             ("11", "lte", "10", False),
             ("10", "eq", "10", True),
             ("10", "eq", "5", False),
-            pytest.param(
-                "settings.nonScheduledAction",
-                "eq",
-                "1",
-                True,
-                marks=pytest.mark.xfail(
-                    strict=True,
-                    reason="eq/ne skip the numeric coercion gt/lt get, so a "
-                    "quoted number never equals the setting it names",
-                ),
-            ),
+            # The setting is the int 1; the policy writes it quoted
+            ("settings.nonScheduledAction", "eq", "1", True),
+            ("settings.nonScheduledAction", "ne", "1", False),
+            # Text that is not a number still compares as text
+            ("ON_PEAK", "eq", "ON_PEAK", True),
             ("10", "ne", "10", False),
             ("10", "ne", "5", True),
             ("x", "false", "x", False),
@@ -474,7 +468,7 @@ def clock(monkeypatch):
     return fake
 
 
-def realPolicy(policies=None, settings=None, config=None):
+def realPolicy(policies=None, settings=None, config=None, extend=None):
     # A real TWCMaster receives the amps; only its background queue is faked
     from TWCManager.Policy.Policy import Policy
     from tests.unit.gen2_helpers import pureGen2
@@ -482,6 +476,8 @@ def realPolicy(policies=None, settings=None, config=None):
     m = pureGen2(feed=0, config=config, slaves=0)
     if policies is not None:
         m.config["policy"] = {"override": policies}
+    if extend is not None:
+        m.config["policy"] = {"extend": extend}
     m.settings.update(settings or {})
     return Policy(m)
 
@@ -568,6 +564,18 @@ class TestPolicySelectionOrder:
         policy.setChargingPerPolicy()
         assert chosen(policy) == ("Night", 20)
 
+    def test_no_match_before_any_policy_leaves_charging_alone(self, clock):
+        # An override list need not end in a catch-all
+        policy = realPolicy(
+            selectionPolicies(),
+            {"storm": 0, "boostAmps": 0, "away": 1},
+            config={"nightAmps": 24},
+        )
+        before = policy.master.maxAmpsToDivideAmongSlaves
+        clock.now = 12 * HOUR
+        policy.setChargingPerPolicy()
+        assert chosen(policy) == (None, before)
+
     @pytest.mark.parametrize(
         "endOffset, want",
         [
@@ -588,6 +596,16 @@ class TestPolicySelectionOrder:
         )
         policy.setChargingPerPolicy()
         assert chosen(policy) == want
+
+    def test_extensions_stay_with_their_instance(self, clock):
+        clock.now = 1_700_000_000
+        never = {"match": ["none"], "condition": ["false"], "value": [0]}
+        realPolicy(extend={"restrictions": {"Charge Now": never}})
+        policy = realPolicy(
+            settings={"chargeNowAmps": 32, "chargeNowTimeEnd": clock.now + 3600}
+        )
+        policy.setChargingPerPolicy()
+        assert chosen(policy) == ("Charge Now", 32)
 
 
 class TestPolicyLatch:
@@ -773,6 +791,7 @@ class TestPolicyThread:
     def test_direct_evaluation_has_no_rate_limit_and_respects_stop(self, policy):
         policy.checkConditions = Mock(return_value=False)
         policy.enforcePolicy = Mock()
+        policy.active_policy = "Charge Now"
         policy.setChargingPerPolicy()
         policy.setChargingPerPolicy()
         assert policy.enforcePolicy.call_count == 2
