@@ -61,7 +61,7 @@ Everything you write outlives the session that produced it. The reader has only 
 
 So:
 
-- Refer only to what the reader can see. Never name a task, phase, plan step, review item or session. `contrib/lint_rules.py` rejects "Phase N" and "#123" in comments under `lib/`.
+- Refer only to what the reader can see. Never name a task, phase, plan step, review item or session. `contrib/lint_rules.py` rejects "Phase N", "Task N", "#123" and similar labels in comments and docstrings under `lib/`, `tests/` and `contrib/`.
 - Comments say why the code is as it is now. Never mention the code that it replaced ("no longer uses X", "now 10 s, not 30 s").
 - Commit subjects are imperative and plain, with no `fix:` or `feat:` prefix: "Build the HASS URL with a numeric serverPort". The body gives the reason, not the history of the work. One subject must describe the whole commit; if it cannot, split the commit.
 - Put the conclusion first. Use one idea for each sentence.

@@ -4,7 +4,7 @@
   - a few calls keep the one caller their locking or cost depends on
   - only serial thread code writes to the RS-485 interface
   - no test module imports from another test module
-  - comments and docstrings name no phase, issue or PR number
+  - comments and docstrings name no phase, task, review item, issue or PR
 
 Prints each offending line and exits 1. Exits 2 if git itself fails, so a
 broken checkout can't pass by matching nothing.
@@ -84,9 +84,9 @@ def registryForget():
     return calls or ["lib/TWCManager: no registry.forget(..., ifUnattached=True)"]
 
 
-def pythonFiles():
+def pythonFiles(*patterns):
     # Tracked files only, as git grep sees them
-    return [os.path.join(ROOT, path) for path in git(["ls-files", "lib/*.py"])]
+    return [os.path.join(ROOT, path) for path in git(["ls-files"] + list(patterns))]
 
 
 def callers(tree, name):
@@ -161,10 +161,15 @@ def serialWrites(trees):
 
 
 def commentReferences(sources):
-    # Comments say why the code is as it is; phases and issue or PR numbers
-    # belong in commit messages. Comments and docstrings only: CSS colours
-    # in HTML strings are not references
-    pattern = re.compile(r"Phase \d|#\d{3,}")
+    # Comments say why the code is as it is. The plan, review or issue that
+    # led to it belongs in the commit message: a reader of the file can't
+    # see it. Comments and docstrings only: CSS colours and test data in
+    # strings are not references
+    pattern = re.compile(
+        r"Phase \d|#\d{3,}|\bTask \d|Review Focus|[Ff]ix round"
+        r"|\b(re-?)?review [A-Z]\d|\bledger [A-Za-z]?\d|\baudit rows?\b"
+        r"|\bthe brief\b"
+    )
     found = []
     for path, src, tree in sources:
         texts = [
@@ -187,19 +192,26 @@ def commentReferences(sources):
     return found
 
 
-def main():
+def parsed(paths):
     sources = []
-    for path in pythonFiles():
+    for path in paths:
         with open(path) as f:
             src = f.read()
         sources.append((os.path.relpath(path, ROOT), src, ast.parse(src, path)))
+    return sources
+
+
+def main():
+    sources = parsed(pythonFiles("lib/*.py"))
     trees = [(path, tree) for path, _, tree in sources]
     found = (
         grepRules()
         + registryForget()
         + oneDistributor(trees)
         + serialWrites(trees)
-        + commentReferences(sources)
+        + commentReferences(
+            parsed(pythonFiles("lib/*.py", "tests/*.py", "contrib/*.py"))
+        )
     )
     for line in found:
         print(line)
