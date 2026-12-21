@@ -151,15 +151,15 @@ Gen3 Wall Connectors don't use this protocol; several can share one Neurio bus (
 
 ### What can I do if my TWC is showing a red light blinking on the front of the unit?
 
-This is because it has identified an error. If this occurred after starting the TWCManager.py script, it is highly likely that it has been caused by the TWCManager script.
+The TWC has found an error. If the light started blinking after you started TWCManager, TWCManager is the likely cause.
 
-Check the output of the TWCManager.py script. This will show you the reason for the error if it has been detected by the script. For example, if your rotary switch has not been adjusted to make the TWC a slave unit, you will see the following warning:
+Check the output of TWCManager. It shows the reason for the error if TWCManager detects it. For a service install, run `journalctl -f`. For Docker, run `sudo docker compose -f docker-compose.yml logs -f` in the directory that holds your `docker-compose.yml`. For example, if the rotary switch is not set to make the TWC a slave unit, you see this warning:
 
 ```
 03:38:12 ERROR: TWC is set to Master mode so it can't be controlled by TWCManager.  Search installation instruction PDF for 'rotary switch' and set switch so its arrow points to F on the dial.
 ```
 
-Similarly, if you are not running the TWCManager.py script and your TWC is set to Slave Mode, the same error condition will be shown via the TWC blinking red LED. In both cases, the error code is green: solid and red: 4 blinks. If you have any other error condition shown, refer to the table in your TWC user guide for specific details.
+Similarly, if TWCManager is not running and your TWC is set to Slave Mode, the same error condition will be shown via the TWC blinking red LED. In both cases, the error code is green: solid and red: 4 blinks. If you have any other error condition shown, refer to the table in your TWC user guide for specific details.
 
 ### Which Tesla Wall Connectors work with TWCManager?
 
