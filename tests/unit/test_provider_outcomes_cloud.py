@@ -254,7 +254,7 @@ def test_a_later_successful_refresh_restores_commands(requests_mock):
     requests_mock.post(re.compile(r".*/command/.*"), json={"response": {"result": True}})
     assert p.stopCharging(VIN).kind == O.DONE
 
-def test_an_invalid_grant_clears_the_slot_as_base_did(requests_mock):
+def test_a_401_invalid_grant_clears_the_slot_and_a_400_keeps_it(requests_mock):
     api, reg, p, url = _expiring(requests_mock)
     requests_mock.post(url, status_code=401, json={"error": "invalid_grant"})              # refresh() itself clears on a 401
     assert p.stopCharging(VIN) == O.Outcome(O.REFUSED, "401") and api.fleetSlot.empty() and api.fleetSlot.refreshToken == ""

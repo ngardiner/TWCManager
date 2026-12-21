@@ -226,7 +226,7 @@ def test_a_policy_change_while_the_car_is_away_sends_nothing(requests_mock):  # 
     m.setPolicyLimit(60, transition=True); r.pass_()
     assert m.desired.get(VIN, CHARGE_LIMIT).value == 90 and len(requests_mock.request_history) == before
 
-def test_a_limit_recorded_while_an_id_waits_keeps_the_legacy_normal(caplog):
+def test_a_limit_recorded_while_an_id_waits_keeps_the_id_entrys_outside_limit(caplog):
     m, s = make(); m.settings["chargeLimits"] = {"11": [90, 50]}; m.heldLimits.load()
     m.heldLimits.set(VIN, 50, 60)                                               # the reconciler, from a car still at our old 50
     with caplog.at_level(logging.INFO):

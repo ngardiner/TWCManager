@@ -49,7 +49,7 @@ def test_capabilities_and_normal_tier_stop():
     assert (p.name, p.rank, p.local) == ("Gen3TWC", 1, True)
     assert p.cost(C.STOP_CHARGING) == C.LOCAL and p.cost(C.SET_AMPS) == C.LOCAL
 
-def test_single_unit_headroom_equals_its_target_as_today():
+def test_single_unit_headroom_equals_its_target():
     m, ctl, p = make(); (u,) = ctl.devices()
     u.setTargetPower(4800); ctl.setHouseWatts.assert_called_with(watts=11520 - 4800, phases=1, voltage=240)
     u.setTargetPower(2400); ctl.setHouseWatts.assert_called_with(watts=11520 - 2400, phases=1, voltage=240)

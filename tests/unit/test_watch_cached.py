@@ -66,7 +66,7 @@ def test_watch_pays_only_when_the_cached_snapshot_is_older(requests_mock):
     assert counts(requests_mock)["cached"] == 2 and paid(requests_mock)[0] == 2
     assert m.watchBudget.tokens() == before - 0.002
 
-def test_watch_budget_refusal_behaves_as_today(requests_mock, caplog):
+def test_watch_budget_refusal_settles_the_read_and_waits_its_cadence(requests_mock, caplog):
     stamp = [0.0]
     m, r, v, c, w = firstRead(requests_mock, lambda: stamp[0])
     m.watchBudget.spend(m.watchBudget.tokens(), EVENT)                  # nothing left

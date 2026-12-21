@@ -1003,7 +1003,7 @@ def test_a_lower_that_wakes_a_refusing_car_rides_the_start_once_it_wakes(request
 # An anonymous Gen2 point in mode 1 stops
 
 
-def test_anonymous_stop_fans_out_as_main(requests_mock):
+def test_an_anonymous_stop_reaches_every_charging_car_at_home(requests_mock):
     m, r, v, c, api = install(fleet=True)
     api.addVehicle({"id": 2, "vin": VIN2, "display_name": "Two"})
     for vin in (VIN, VIN2):
@@ -1195,7 +1195,7 @@ def unplugAtHome(v, c):
     push(v, c, chargingState="Disconnected")
 
 
-def test_box_2026_10_18_arrival_while_driving_sends_nothing_until_parked_then_ble_free(
+def test_arrival_while_driving_sends_nothing_until_parked_then_ble_free(
     requests_mock,
 ):
     # NOT_HOME; 15:18 TeslaMate fix inside + state driving -> PRESUMED/HOLD
@@ -1701,7 +1701,7 @@ def limits(b, vin=VIN):
     return [args for v, cmd, args in b.runs if v == vin and cmd == "charging-set-limit"]
 
 
-def test_box_2026_10_18_departure_restores_over_ble_within_a_minute(
+def test_departure_restores_over_ble_within_a_minute(
     requests_mock, monkeypatch
 ):
     # 13:08: a VIN TWC at 03 with max 32 A, the limit held, Fleet asleep, no
@@ -1730,7 +1730,7 @@ def test_box_2026_10_18_departure_restores_over_ble_within_a_minute(
     assert paid(requests_mock) == (0, 0, 0) and m.heldLimits.get(VIN) is None
 
 
-def test_box_2026_10_18_false_00_at_47_a_with_telemetry_plugged_is_no_departure(
+def test_false_00_at_47_a_with_telemetry_plugged_is_no_departure(
     requests_mock, monkeypatch
 ):
     # 15:25:58-15:36:27: a waking car's 00 keeps 47 A; TeslaMate said plugged
@@ -1750,7 +1750,7 @@ def test_box_2026_10_18_false_00_at_47_a_with_telemetry_plugged_is_no_departure(
     assert limits(b) == [] and paid(requests_mock) == (0, 0, 0)
 
 
-def test_box_2026_10_17_morning_wake_episodes_declare_no_departure(
+def test_morning_wake_episodes_declare_no_departure(
     requests_mock, monkeypatch
 ):
     # 07:58:28-08:39:01: a plugged car waking makes the TWC say 00 between
@@ -2135,7 +2135,7 @@ def test_a_plug_attributed_before_the_policy_pass_sends_a_held_car_nothing(
     assert paid(requests_mock) == (0, 0, 0)
 
 
-def test_box_2026_10_19_return_and_leave_unplugged_goes_over_ble(requests_mock, caplog):
+def test_return_and_leave_unplugged_goes_over_ble(requests_mock, caplog):
     # TeslaMate + BLE + Fleet, never plugged in. Away, BLE fails and Fleet
     # finds the car away; it drives back into the radius still out of BLE
     # range (a position a second, held with no ping); parks: the policy
@@ -2187,7 +2187,7 @@ def test_box_2026_10_19_return_and_leave_unplugged_goes_over_ble(requests_mock, 
     assert paid(requests_mock) == (0, 0, 0) and Presence.inside(m, v)
 
 
-def test_box_2026_10_19_plug_in_at_the_limit_names_the_only_car(
+def test_plug_in_at_the_limit_names_the_only_car(
     requests_mock, monkeypatch
 ):
     # 15:54: the only car, parked at home with BLE contact seconds ago and its
@@ -2241,7 +2241,7 @@ def test_a_plug_left_anonymous_is_named_by_the_feed_s_plug_in(
     assert paid(requests_mock) == (0, 0, 0)
 
 
-def test_box_2026_10_20_a_waking_00_keeps_the_plug_for_the_feed_to_name(
+def test_a_waking_00_keeps_the_plug_for_the_feed_to_name(
     requests_mock, monkeypatch
 ):
     # 10:13:59: the only car plugs in at 0 A offered, and BLE reads it at a
@@ -2370,7 +2370,7 @@ def test_a_plug_unnamed_for_long_does_not_take_a_car_plugged_in_elsewhere(
     assert paid(requests_mock) == (0, 0, 0)
 
 
-def test_box_2026_10_19_no_ble_run_for_a_car_driving_or_away(requests_mock):
+def test_no_ble_run_for_a_car_driving_or_away(requests_mock):
     # 15:49:52: the car drives inside the radius, out of BLE range, when the
     # policy pass gives it the limit: held for driving before any ping or
     # read, each of which ties up the BLE worker for 25 s. A desire set while
@@ -2443,7 +2443,7 @@ def boxUnplugs(m, r, c, s, v, feed=lambda plugged: None):
     return first, v.markAt("unplug")
 
 
-def test_box_2026_10_20_each_unplug_departs_once_ble_reads_it_disconnected(
+def test_each_unplug_departs_once_ble_reads_it_disconnected(
     requests_mock, monkeypatch
 ):
     # The wake's check reads the car plugged in; each unplug's reads it
@@ -2457,7 +2457,7 @@ def test_box_2026_10_20_each_unplug_departs_once_ble_reads_it_disconnected(
     assert paid(requests_mock) == (0, 0, 0)
 
 
-def test_box_2026_10_20_with_teslamate_live_the_feed_departs_the_car(
+def test_with_teslamate_live_the_feed_departs_the_car(
     requests_mock, monkeypatch
 ):
     # The same with TeslaMate reporting each plug change within the wait:
@@ -2561,7 +2561,7 @@ def test_fleet_only_checks_past_its_cached_asleep(requests_mock, monkeypatch):
     assert v.markAt("unplug") > Presence.NEVER and paid(requests_mock) == (3, 1, 0)
 
 
-def test_box_2026_10_20_a_late_feed_neither_holds_an_unplug_nor_departs_a_replug(
+def test_a_late_feed_neither_holds_an_unplug_nor_departs_a_replug(
     requests_mock, monkeypatch
 ):
     # 07:41:59 unplugged; TeslaMate's false comes 44 s later, after the check,

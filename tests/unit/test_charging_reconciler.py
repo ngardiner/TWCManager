@@ -333,7 +333,7 @@ def fanOutCars(m):
 def wanted(m, value):
     return sorted(k for k in m.desired.keys() if not k.startswith("anon:") and (m.desired.get(k, CHARGING) or Mock(value=None)).value is value)
 
-def test_an_anonymous_point_fans_out_as_main_did():
+def test_an_anonymous_point_fans_out_to_every_car_at_home():
     m, r, v, c = setup(fleet(O.Outcome(O.DONE))); anon, fanned = fanOutCars(m)
     m.stopCarsCharging(anon.key); assert wanted(m, False) == fanned                                                # mode 1 stop: at-home API cars and BLE VINs, other points included
     assert m.cancelStopCarsCharging(anon.key) == 3 and wanted(m, False) == []
