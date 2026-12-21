@@ -36,7 +36,7 @@ def test_name_match_against_registry_without_cloud_list():
     assert t.vehicles["1"] is reg.get(VIN)
 
 
-def test_unidentifiable_car_is_parked_and_never_raises():  # Review Focus 4
+def test_unidentifiable_car_is_parked_and_never_raises():
     t, reg = make()
     t.applyDataToVehicle("1", "charge_limit_soc", "80")
     t.applyDataToVehicle("1", "display_name", "Ghost")
@@ -63,7 +63,7 @@ def test_connection_state_is_the_feed_liveness():
 
 def test_subclass_connects_set_liveness_and_teslamate_healthy_gates_it(
     monkeypatch,
-):  # P8
+):
     monkeypatch.setattr(TeslaMateVehicle, "loadCarVINs", lambda self: {"7": VIN})
     monkeypatch.setattr(
         TeslaMateVehicle, "doSyncTokens", lambda self, firstrun=False: None
@@ -130,7 +130,7 @@ def test_fleet_telemetry_topic_id_is_the_vin():
     assert t.vinFor(VIN) == VIN and FleetTelemetryMQTT.events["syncState"][0] == "state"
 
 
-def test_fleet_telemetry_charge_current_request_is_the_cars_request():  # slim Task 12b
+def test_fleet_telemetry_charge_current_request_is_the_cars_request():
     t, reg = make(FleetTelemetryMQTT)
     t.applyDataToVehicle(VIN, "ChargeCurrentRequest", "16")
     obs = reg.get(VIN).latest("chargeCurrentRequest")
@@ -138,14 +138,14 @@ def test_fleet_telemetry_charge_current_request_is_the_cars_request():  # slim T
     assert reg.get(VIN).latest("availableCurrent") is None  # never the pilot
 
 
-def test_fleet_telemetry_topic_id_that_is_not_a_vin_maps_to_none():  # I3
+def test_fleet_telemetry_topic_id_that_is_not_a_vin_maps_to_none():
     t, reg = make(FleetTelemetryMQTT)
     assert t.vinFor("status") is None and t.vinFor("0" * 17) is None
     t.applyDataToVehicle("status", "display_name", "Ghost")
     assert reg.vehicles() == []
 
 
-# Controller rulings on top of the brief.
+# Feed health: what a live feed vouches for, and outages.
 
 
 def feed(tm, **topics):
@@ -160,7 +160,7 @@ def test_an_empty_charger_payload_is_no_reading(teslamate):
     assert reg.get(VIN).value("chargeCurrentRequestMax") == 16.0
 
 
-def test_healthy_teslamate_car_reads_without_api_calls(teslamate):  # ruling 1
+def test_healthy_teslamate_car_reads_without_api_calls(teslamate):
     tm, api, reg = teslamate
     feed(tm, state="online", latitude="37.0", longitude="-122.0", battery_level="61")
     assert reg.get(VIN).read("lat", 0) is not None  # maxAge 0: the feed vouches for now
@@ -178,7 +178,7 @@ def test_teslamate_reports_the_cars_own_ac_maximum(teslamate):
     assert reg.get(VIN).value("chargeCurrentRequestMax") is None
 
 
-def test_feed_vouches_for_a_value_the_api_reobserved(teslamate):  # ruling 3
+def test_feed_vouches_for_a_value_the_api_reobserved(teslamate):
     tm, api, reg = teslamate
     feed(tm, state="online", latitude="37.0", longitude="-122.0")
     reg.get(VIN).observe(
@@ -189,14 +189,14 @@ def test_feed_vouches_for_a_value_the_api_reobserved(teslamate):  # ruling 3
     assert reg.get(VIN).read("lat", 0) is not None and not api.get_car_api.called
     reg.get(VIN).observe(
         "lat", 38.0, "OwnerAPI"
-    )  # a different value: the live feed still vouches (C1)
+    )  # a different value: the live feed still vouches
     assert reg.get(VIN).read("lat", 0) is not None and not api.get_car_api.called
     tm.mqttDisconnect(None, None, None, 7)  # feed down: the value ages
     reg.get(VIN).read("lat", 0)
     assert api.get_car_api.called
 
 
-def test_feed_outage_then_recovery_pays_one_cloud_read(teslamate):  # C1
+def test_feed_outage_then_recovery_pays_one_cloud_read(teslamate):
     tm, api, reg = teslamate
     feed(tm, state="online", latitude="37.0", longitude="-122.0")
     calls = []
@@ -219,7 +219,7 @@ def test_feed_outage_then_recovery_pays_one_cloud_read(teslamate):  # C1
     assert len(calls) == 1
 
 
-def test_sleeping_car_on_healthy_feed_stays_telemetry_sourced(teslamate):  # ruling 2
+def test_sleeping_car_on_healthy_feed_stays_telemetry_sourced(teslamate):
     tm, api, reg = teslamate
     v = reg.get(VIN)
     # Reported hours ago; TeslaMate has had nothing to say since.
@@ -236,7 +236,7 @@ def test_sleeping_car_on_healthy_feed_stays_telemetry_sourced(teslamate):  # rul
     assert v.syncSource == "TeslaAPI"
 
 
-def test_telemetry_writes_carry_the_feed_source(teslamate):  # ruling 4
+def test_telemetry_writes_carry_the_feed_source(teslamate):
     tm, api, reg = teslamate
     feed(tm, charge_limit_soc="80", plugged_in="true", charging_state="Charging")
     v = reg.get(VIN)
@@ -247,7 +247,7 @@ def test_telemetry_writes_carry_the_feed_source(teslamate):  # ruling 4
     assert reg.get(VIN).name == "Renamed"
 
 
-def test_resumed_line_only_on_reconnect(teslamate, caplog):  # ruling 5
+def test_resumed_line_only_on_reconnect(teslamate, caplog):
     tm, api, reg = teslamate
     caplog.set_level(logging.INFO)
     for i in range(5):
@@ -275,7 +275,7 @@ def test_prefixed_teslamate_topic_is_applied(teslamate):
     assert reg.get(VIN).latest("chargeLimit").value == 77
 
 
-def test_load_car_vins_from_db(monkeypatch):  # ruling 7
+def test_load_car_vins_from_db(monkeypatch):
     import TWCManager.Vehicle.TeslaMateVehicle as mod
 
     conn = Mock()
@@ -352,7 +352,7 @@ def test_refused_connection_is_not_live():
     assert t.connected
 
 
-# Fix round 1: retained MQTT redelivery and forget.
+# Retained MQTT redelivery and forget.
 
 
 @pytest.fixture
@@ -510,7 +510,7 @@ def test_orphan_without_a_stored_name_or_vin_does_not_warn(caplog):
     assert "named ''" not in caplog.text and "1" not in t.vehicles
 
 
-def test_retained_change_published_after_the_echo_is_kept():  # probe D
+def test_retained_change_published_after_the_echo_is_kept():
     from TWCManager.Vehicle.Registry.Fields import FEED_LAG
 
     now = {"t": 900.0}
@@ -591,7 +591,7 @@ def test_fleet_retained_value_does_not_mean_online():
     assert v.value("state") == "online"
 
 
-# Fix round 3.
+# Parked messages, unmapped retries and retained Fleet values.
 
 
 def test_parked_store_keeps_one_entry_per_topic(clocked):

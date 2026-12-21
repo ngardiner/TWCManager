@@ -62,7 +62,7 @@ def test_windows(rule, now, expected):
 
 # fmt: off
 @pytest.mark.parametrize("settings, expected", [
-    (S(22.5, 6.25, MON, 16, flex=1), ("late", 1350, 375, TUE)),      # #778: day moves to the deadline
+    (S(22.5, 6.25, MON, 16, flex=1), ("late", 1350, 375, TUE)),      # a late window is named by its deadline day
     (S(22.5, 6.25, MON, 16, flex=0), ("start", 1350, 375, MON)),
     (S(1, 7, MON, 16, flex=1), ("late", 60, 420, MON)),              # same-day window: no shift
     (S(20, 7, 1 << 6, 16, flex=1), ("late", 1200, 420, MON)),        # Sunday wraps to Monday

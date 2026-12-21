@@ -71,7 +71,7 @@ def test_server_startup_failure_releases_module(make_master):
 
 
 class TestHTTPControlPostWithoutBody:
-    """A POST without a Content-Length header reads an empty body (#666)."""
+    """A POST without a Content-Length header reads an empty body."""
 
     def test_post_without_content_length(self):
         from TWCManager.Control.HTTPControl import CreateHTTPHandlerClass

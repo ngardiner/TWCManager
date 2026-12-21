@@ -147,7 +147,7 @@ def test_send_teslaapi_command_takes_a_vin():
 
 
 def test_send_teslaapi_command_without_teslaapi_is_400():
-    # No TeslaAPI is no longer a 400 by itself (BLE can wake); a command
+    # A missing TeslaAPI alone is not a 400 (BLE can wake); a command
     # the order cannot carry (no attempt submitted) is
     master = _master(VehicleRegistry({}), teslaapi=None)
     master.providerOrder.debugCommand.return_value = False
@@ -159,7 +159,7 @@ def test_send_teslaapi_command_without_teslaapi_is_400():
     request.send_response.assert_called_with(400)
 
 
-def test_unset_home_location_twice_is_not_an_error():  # M5
+def test_unset_home_location_twice_is_not_an_error():
     import threading
 
     master = _master(VehicleRegistry({}))

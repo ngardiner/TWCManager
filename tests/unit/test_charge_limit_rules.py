@@ -1,8 +1,8 @@
 """
-The charge-limit decision rules (Reconcile/Rules.decideChargeLimit), ported
-from presence/2-charge-limits with the saved record as a HeldLimit: nothing
-saved is None, "we hold none" (-1) is held=None, and a restore (-1) is
-restore=True with the outside limit as the desired value.
+The charge-limit decision rules (Reconcile/Rules.decideChargeLimit), with
+the saved record as a HeldLimit: nothing saved is None, "we hold none" (-1)
+is held=None, and a restore (-1) is restore=True with the outside limit as
+the desired value.
 """
 
 import pytest
@@ -105,7 +105,7 @@ def test_reasons():
     assert "hand-set 80%" in call(70, 80, H(90, 70)).reason
 
 
-def test_held_values_are_clamped_to_50_100():  # ledger L28
+def test_held_values_are_clamped_to_50_100():
     d = decideChargeLimit(30, False, 70, None)
     assert (d.send, d.saveOnSuccess) == (50, H(70, 50))
     d = decideChargeLimit(120, False, 70, H(90, 70))

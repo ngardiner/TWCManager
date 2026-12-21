@@ -1,4 +1,4 @@
-# Shared real-heartbeat driver for Gen2 tests (Phase 3). Works on the masters
+# Shared real-heartbeat driver for Gen2 tests. Works on the masters
 # that make() below and the reconciler setup()
 # build: it stubs the modules the heartbeat touches, completes the config and
 # gives the master a bytes TWCID. A beat is the serial loop's order around

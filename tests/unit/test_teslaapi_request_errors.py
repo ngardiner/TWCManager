@@ -306,7 +306,7 @@ BUSY = {"json": {"response": {"reason": "could_not_wake_buses", "result": False}
 )
 def test_a_read_refreshes_at_most_once_across_its_tries(
     answers, cleared, requests_mock, monkeypatch
-):   # slim Task 13: one tries budget in place of resend/retried
+):
     import TWCManager.Vehicle.TeslaAPI as T
     from tests.unit.teslatokens import FLEET_REFRESH_URL, add_home_vehicle, new_api
     from tests.unit.teslaapi_helpers import token_response

@@ -16,7 +16,7 @@ from TWCManager.Vehicle.TeslaAPI import TeslaAPI
 from TWCManager.Vehicle.TeslaBLE import TeslaBLE
 from tests.unit.gen2_helpers import CONFIG
 from tests.unit.provider_helpers import make_ha, fleet as fleetStub, owner as ownerStub
-from tests.unit.provider_helpers import ble as bleStub  # the Phase 1 fixture: (ha, registry)
+from tests.unit.provider_helpers import ble as bleStub
 VIN = "5YJ3E1EA1KF000001"
 
 def test_home_assistant_provider_follows_entities():
@@ -71,7 +71,7 @@ def test_home_assistant_reads_after_the_fleet_provider():
     assert [p.name for p in m.providerOrder.ordered(C.READ_CHARGE)] == ["TeslaBLE", "OwnerAPI", "FleetAPI", "HomeAssistant"]
 
 
-# The Task 5 carry-forward: BLE reads only once registerProviders has put
+# BLE reads only once registerProviders has put
 # TeslaBLE in the order, which under api_only suppresses it
 
 def _bleMaster(policy):

@@ -185,7 +185,7 @@ class Clock:
 
 
 class ScriptedProvider(Provider):
-    # The registry's clock domain, as Task 5's Fleet provider
+    # The registry's clock domain, as the Fleet provider's
     clock = time.time
 
     def __init__(

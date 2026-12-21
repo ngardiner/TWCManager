@@ -56,7 +56,7 @@ def test_is_awake_trusts_fresh_telemetry_and_asleep_without_api_call():
     assert api.is_awake(v) is True
 
 
-def test_update_vehicle_data_observes_only_present_keys():  # P15
+def test_update_vehicle_data_observes_only_present_keys():
     api, reg = api_with_registry()
     api.addVehicle({"id": 1, "vin": VIN, "display_name": "C"})
     reg.get(VIN).observe("phases", 3, "TeslaBLE", at=5.0)
@@ -80,7 +80,7 @@ def test_update_vehicle_data_observes_only_present_keys():  # P15
     assert reg.get(VIN).latest("name") == name_before  # not re-observed
 
 
-def test_update_vehicle_data_observes_the_cars_own_current_request():  # slim Task 12b
+def test_update_vehicle_data_observes_the_cars_own_current_request():
     api, reg = api_with_registry()
     api.addVehicle({"id": 1, "vin": VIN, "display_name": "C"})
     api.get_car_api = Mock(
@@ -259,7 +259,7 @@ def test_car_backoff_blocks_vehicle_data_but_not_the_free_online_check(
     assert "not ready because of recent lastErrorTime" in caplog.text
 
 
-def test_vehicle_data_rechecks_online_when_the_cache_expired(requests_mock):  # F6
+def test_vehicle_data_rechecks_online_when_the_cache_expired(requests_mock):
     api, reg, car, online, data = fleet_only_car(requests_mock, ("online", "asleep"))
     calls = []
 

@@ -359,7 +359,7 @@ def test_refresh_never_logs_an_exceptions_text(stage, requests_mock, caplog, mon
     assert "RuntimeError" in caplog.text and new not in caplog.text
 
 
-# One refresh per slot at a time (#690)
+# One refresh per slot at a time
 
 
 def refreshing_slot(requests_mock, answer):
@@ -415,7 +415,7 @@ def test_a_refresh_answer_after_a_clear_is_rejected(requests_mock):
     assert s.refresh() == "rejected" and s.accessToken == "" and s.refreshToken == ""
 
 
-def test_a_401_after_a_paste_does_not_clear_the_pasted_token(requests_mock):  # F10
+def test_a_401_after_a_paste_does_not_clear_the_pasted_token(requests_mock):
     pasted = owner_token(jti="pasted")
 
     def answer(s):
@@ -489,7 +489,7 @@ def test_no_lock_is_held_during_the_post(requests_mock):
     ],
     ids=["restore", "setTokens", "clear"],
 )
-def test_slot_mutators_take_the_slot_lock(mutate):  # F10
+def test_slot_mutators_take_the_slot_lock(mutate):
     s = owner_slot()
     s.setTokens(owner_token(), "r1")
     snap = s.snapshot()

@@ -90,14 +90,14 @@ def test_a_new_desire_resets_the_per_desire_stamps():
     assert s.set(VIN, CHARGE_LIMIT, 50, "heartbeat") is False and r.paidAt == 2.0          # unchanged: nothing reset
     s.set(VIN, CHARGE_LIMIT, 60, "policy")
     assert (r.lastFreeAt, r.paidAt, r.paidRetryDue, r.settledAt, r.lastSentAt) == (0, None, False, None, 4.0)
-    assert (r.paidSends, r.beliefAtPaidSend, r.lastOutcome, r.lastOutcomeAt) == (0, None, None, 0)   # the NOT_SENT hold is the old desire's (I1)
+    assert (r.paidSends, r.beliefAtPaidSend, r.lastOutcome, r.lastOutcomeAt) == (0, None, None, 0)   # the NOT_SENT hold is the old desire's
 
-def test_a_superseded_attempt_feeds_the_free_channel_but_never_the_new_desire():   # C1
+def test_a_superseded_attempt_feeds_the_free_channel_but_never_the_new_desire():
     s = DesiredStore(clock=Clock(1000.0)); s.set(VIN, CHARGE_LIMIT, 50, "policy"); r = s.record(VIN, CHARGE_LIMIT)
     a = attempt("FleetAPI"); r.inFlight = a; s.set(VIN, CHARGE_LIMIT, 60, "policy")
     assert s.noteOutcome(VIN, CHARGE_LIMIT, a, O.Outcome(O.DONE), 1001.0, paid=True)
     assert r.inFlight is None and (r.settledAt, r.paidAt, r.paidSends, r.lastOutcome) == (None, None, 0, None) and not settled(s, VIN, CHARGE_LIMIT)
-    assert r.lastSentAt == 1001.0                                                            # it was sent: the gap still spaces the next (I5)
+    assert r.lastSentAt == 1001.0                                                            # it was sent: the gap still spaces the next
     b = attempt("TeslaBLE"); r.inFlight = b
     s.noteOutcome(VIN, CHARGE_LIMIT, b, O.Outcome(O.UNREACHABLE, "no reply"), 1002.0, paid=False)
     assert s.free(VIN).failingSince == 1002.0 and r.lastFreeAt == 0
@@ -148,7 +148,7 @@ def test_a_decision_on_the_adopted_value_takes_it_over_in_place():
     d = s.get(VIN, CHARGE_LIMIT); assert (d.value, d.by, d.at, d.adopted) == (80, "policy", 1000.0, False) and r.lastFreeAt == 5.0
 
 
-# Task 7 carry-forwards
+# Outcomes that count against nothing
 
 @pytest.mark.parametrize("detail", ["no vehicle", "no provider"])
 def test_a_worker_error_that_made_no_request_counts_against_nothing(detail):
@@ -166,7 +166,7 @@ def test_a_debug_one_shot_report_changes_nothing():
 
 
 @pytest.mark.parametrize("outcome", [O.Outcome(O.SATISFIED, "read"), O.Outcome(O.SATISFIED, "rules: limit unknown"), O.Outcome(O.UNREACHABLE, O.RULES + O.UNREAD_REASON)])
-def test_read_and_rules_outcomes_spend_no_send_gap(outcome):                 # deleted-test audit row 77
+def test_read_and_rules_outcomes_spend_no_send_gap(outcome):
     c = Clock(0.0); s = DesiredStore(clock=c); s.set(VIN, CHARGE_LIMIT, 50, "policy"); r = s.record(VIN, CHARGE_LIMIT)
     a = attempt("FleetAPI"); r.inFlight = a
     assert s.noteOutcome(VIN, CHARGE_LIMIT, a, outcome, 100.0, paid=True)

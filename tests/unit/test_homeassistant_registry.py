@@ -204,14 +204,14 @@ def test_failed_registration_does_not_append_vehicle():
     assert ha.registry.attached("HomeAssistant") == []
 
 
-def test_fetch_without_an_attachment_reads_nothing():  # 13b M3
+def test_fetch_without_an_attachment_reads_nothing():
     ha, reg = make_ha()
     (p,) = ha.providers()
     assert p.fetch(reg.getOrCreate(VIN, "t"), "batteryLevel") is False
 
 
 def test_ha_logs_name_the_host_never_the_url_or_exception_text(caplog):
-    # Final review M8: a URL can carry userinfo or a query token
+    # A URL can carry userinfo or a query token
     import logging
 
     import requests

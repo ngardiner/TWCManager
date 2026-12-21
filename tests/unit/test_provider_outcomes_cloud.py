@@ -11,7 +11,7 @@ from tests.unit.provider_helpers import make_ha
 
 @pytest.fixture(autouse=True)
 def awake_car(request):
-    # The Fleet stop asks the free online check first (Task 12a N2): the car is online
+    # The Fleet stop asks the free online check first: the car is online
     if "requests_mock" in request.fixturenames:
         request.getfixturevalue("requests_mock").get(re.compile(r".*/api/1/vehicles/5YJ3E1EA1KF000001$"), json={"response": {"state": "online"}})
 
@@ -77,7 +77,7 @@ def test_ha_outcomes():
     assert p.startCharging(VIN) == O.Outcome(O.REFUSED, "403")
 
 
-# Beyond the brief: the paid-call edges
+# The paid-call edges
 
 def test_an_expired_token_is_refreshed_and_the_command_sent_once_more(requests_mock):
     from tests.unit.teslatokens import FLEET_REFRESH_URL
@@ -123,9 +123,9 @@ def test_ha_never_logs_the_response_body(caplog):
     assert "secret-token" not in caplog.text and caplog.text.count("check the long-lived token") == 1 and "HTTP 500" in caplog.text
 
 
-# Fix round 1
+# Latches, wake backoff and odd answers
 
-def test_a_command_412_retires_commands_and_wakes_until_the_token_changes(requests_mock, monkeypatch):   # I1
+def test_a_command_412_retires_commands_and_wakes_until_the_token_changes(requests_mock, monkeypatch):
     import TWCManager.Vehicle.TeslaAPI as T
     from tests.unit.reconcile_helpers import Clock
     monkeypatch.setattr(T.time, "sleep", Mock())
@@ -144,7 +144,7 @@ def test_a_command_412_retires_commands_and_wakes_until_the_token_changes(reques
     assert p.ready(reg.get(VIN), C.SET_AMPS) is False and api.readOnly
     api.storeToken(fleet_token(jti="new")); assert api.fleetSlot.usable("command")
 
-def test_a_wake_412_retires_wakes_too(requests_mock):   # I1
+def test_a_wake_412_retires_wakes_too(requests_mock):
     from tests.unit.reconcile_helpers import Clock
     clk = Clock(5000.0); api, reg, p = fleet(requests_mock); api.storeToken(owner_token()); p.clock = clk; api.now = clk; api.wakeDelayMins = 0
     requests_mock.get(re.compile(r".*/api/1/vehicles/%s$" % VIN), json={"response": {"state": "asleep"}})
@@ -153,13 +153,13 @@ def test_a_wake_412_retires_wakes_too(requests_mock):   # I1
         p.wake(VIN); clk.t += 10
     assert wake.call_count == 1 and not api.fleetSlot.usable("command") and api.fleetSlot.usable("read")
 
-def test_a_read_412_still_latches_reads_only(requests_mock):   # I1
+def test_a_read_412_still_latches_reads_only(requests_mock):
     api, reg = api_with_registry(); api.storeToken(fleet_token())
     requests_mock.get(re.compile(r".*/api/1/vehicles$"), status_code=412, json={})
     assert api.loadVehicleList() is False
     assert api.fleetSlot.usable("read") is False and api.fleetSlot.usable("command") is True
 
-def test_an_unrefreshable_expired_token_is_retired(requests_mock):   # M1
+def test_an_unrefreshable_expired_token_is_retired(requests_mock):
     api, reg, p = fleet(requests_mock); api.fleetSlot.refreshToken = "rt"; api.fleetSlot.clientID = ""
     requests_mock.post(re.compile(r".*/command/.*"), status_code=401, text="token expired")
     for _ in range(3):
@@ -167,7 +167,7 @@ def test_an_unrefreshable_expired_token_is_retired(requests_mock):   # M1
     assert len(calls(requests_mock, "charge_stop")) == 1 and not api.fleetSlot.usable("command")
     assert api.fleetSlot.refreshToken == "rt" and api.master.tasks == []                 # refused, never cleared or saved
 
-def test_an_ended_need_gets_a_fresh_grace_through_wake_outcome(requests_mock, monkeypatch):   # M3/c4
+def test_an_ended_need_gets_a_fresh_grace_through_wake_outcome(requests_mock, monkeypatch):
     import TWCManager.Vehicle.TeslaAPI as T
     from tests.unit.reconcile_helpers import Clock
     clk = Clock(5000.0); api, reg, p = fleet(requests_mock); p.clock = clk; api.now = clk      # wakeDelayMins 3
@@ -181,21 +181,21 @@ def test_an_ended_need_gets_a_fresh_grace_through_wake_outcome(requests_mock, mo
     clk.t += 120; assert p.wake(VIN) == O.Outcome(O.UNREACHABLE, "wake held")                # one continuing need: asked within 600 s
     clk.t += 61; assert p.wake(VIN).kind == O.UNREACHABLE and wake.call_count == 1          # its grace is over
 
-def test_wake_due_reads_the_backoff_on_its_clock(requests_mock):   # M4
+def test_wake_due_reads_the_backoff_on_its_clock(requests_mock):
     from tests.unit.reconcile_helpers import Clock
     clk = Clock(5000.0); api, reg, p = fleet(requests_mock); car = api.registry.get(VIN).attachment("TeslaAPI")
     car.lastErrorTime = clk() - 10; car.errorCount = 5                                     # a 4-minute backoff, 10 s in
     assert api.wakeDue(car, now=clk()) is False
     assert api.wakeDue(car, now=clk() + 240) is True
 
-def test_no_free_check_during_the_backoff(requests_mock):   # L2
+def test_no_free_check_during_the_backoff(requests_mock):
     from tests.unit.reconcile_helpers import Clock
     clk = Clock(5000.0); api, reg, p = fleet(requests_mock); car = api.registry.get(VIN).attachment("TeslaAPI"); p.clock = clk; api.now = clk
     check = requests_mock.get(re.compile(r".*/api/1/vehicles/%s$" % VIN), json={"response": {"state": "asleep"}})
     car.lastErrorTime = clk() - 10; car.errorCount = 5
     assert p.wake(VIN) == O.Outcome(O.UNREACHABLE, "backoff") and check.call_count == 0
 
-def test_a_cached_failed_check_stays_unknown(requests_mock):   # L1
+def test_a_cached_failed_check_stays_unknown(requests_mock):
     from tests.unit.reconcile_helpers import Clock
     import time
     from TWCManager.Vehicle.Registry.Vehicle import Vehicle
@@ -208,7 +208,7 @@ def test_a_cached_failed_check_stays_unknown(requests_mock):   # L1
     assert api.is_awake(v, now=clk() + 10) is False and api.onlineState(v, now=clk() + 10) is None    # the cache hit keeps its own unknown
     assert check.call_count == 1
 
-def test_odd_reasons_are_not_carried(requests_mock):   # L3
+def test_odd_reasons_are_not_carried(requests_mock):
     api, reg, p = fleet(requests_mock, result=False, reason="x" * 300)
     assert p.stopCharging(VIN) == O.Outcome(O.ERROR, "not accepted")
     api, reg, p = fleet(requests_mock, result=False, reason="Some Text")
@@ -221,14 +221,14 @@ def test_a_proxy_wrapped_reason_is_the_cars(requests_mock):
     api, reg, p = fleet(requests_mock, result=False, reason="car could not execute command: Some Text")
     assert p.startCharging(VIN) == O.Outcome(O.ERROR, "not accepted")
 
-def test_ha_http_error_without_a_response(requests_mock):   # L4
+def test_ha_http_error_without_a_response(requests_mock):
     import requests
     ha, reg = make_ha()
     resp = Mock(); resp.raise_for_status = Mock(side_effect=requests.exceptions.HTTPError()); ha._session.post = Mock(return_value=resp)
     assert ha._post_service("switch", "turn_on", {}) == O.Outcome(O.ERROR, "HTTPError")
 
 
-# Fix round 2: a refresh that fails transiently never deletes the tokens (N1)
+# A refresh that fails transiently never deletes the tokens
 
 def _expiring(requests_mock):
     from tests.unit.teslatokens import FLEET_REFRESH_URL
@@ -260,11 +260,11 @@ def test_an_invalid_grant_clears_the_slot_as_base_did(requests_mock):
     assert p.stopCharging(VIN) == O.Outcome(O.REFUSED, "401") and api.fleetSlot.empty() and api.fleetSlot.refreshToken == ""
     assert p.stopCharging(VIN) == O.Outcome(O.REFUSED, "no command token") and len(calls(requests_mock, "charge_stop")) == 1
     api, reg, p, url = _expiring(requests_mock)
-    requests_mock.post(url, status_code=400, json={"error": "invalid_grant"})              # base kept the slot on a 400
+    requests_mock.post(url, status_code=400, json={"error": "invalid_grant"})              # a 400 keeps the slot
     assert p.stopCharging(VIN) == O.Outcome(O.REFUSED, "401") and api.fleetSlot.refreshToken == "refresh-me"
 
 
-# 12b fix round 1: deleted-test GAPs and PARTIALs
+# Timeouts, unsent requests, the low-rate resend and a 401 on wake
 
 def asleep(requests_mock, monkeypatch, api):
     # The free online check says asleep and no wake is held: a wake_up goes out
@@ -273,14 +273,14 @@ def asleep(requests_mock, monkeypatch, api):
     requests_mock.get(re.compile(r".*/api/1/vehicles/%s$" % VIN), json={"response": {"state": "asleep"}})
     car = api.registry.get(VIN).attachment("TeslaAPI"); car.delayNextWakeAttempt = 0; return car
 
-def test_paid_posts_time_out_after_ten_seconds(requests_mock, monkeypatch):   # GAP: test_post_has_timeout
+def test_paid_posts_time_out_after_ten_seconds(requests_mock, monkeypatch):
     api, reg, p = fleet(requests_mock); asleep(requests_mock, monkeypatch, api)
     requests_mock.post(re.compile(r".*/wake_up$"), json={"response": {"state": "online"}})
     p.setAmps(VIN, 10); p.wake(VIN)
     assert [r.timeout for r in calls(requests_mock, "set_charging_amps") + calls(requests_mock, "wake_up")] == [10, 10]
 
 @pytest.mark.parametrize("path", ["wake_up", "command/set_charging_amps"])
-def test_a_wake_or_command_that_never_left_is_an_error_and_refreshes_nothing(requests_mock, monkeypatch, path):   # GAPs: wake never sent
+def test_a_wake_or_command_that_never_left_is_an_error_and_refreshes_nothing(requests_mock, monkeypatch, path):
     import requests
     from tests.unit.teslatokens import FLEET_REFRESH_URL
     api, reg, p = fleet(requests_mock); api.storeToken(fleet_token(), "refresh-me"); asleep(requests_mock, monkeypatch, api)   # a refresh would really go out
@@ -289,7 +289,7 @@ def test_a_wake_or_command_that_never_left_is_an_error_and_refreshes_nothing(req
     outcome = p.wake(VIN) if path == "wake_up" else p.setAmps(VIN, 10)
     assert outcome == O.Outcome(O.ERROR, "ConnectionError") and not refresh.called and not api.fleetSlot.empty()
 
-def test_a_low_rate_is_done_only_when_both_sends_land(requests_mock, monkeypatch):   # PARTIALs: low rate resend fails / rejected
+def test_a_low_rate_is_done_only_when_both_sends_land(requests_mock, monkeypatch):
     import TWCManager.Vehicle.TeslaAPI as T
     monkeypatch.setattr(T.time, "sleep", Mock())
     ok, bad = {"json": {"response": {"result": True}}}, {"json": {"response": {"result": False, "reason": "nope"}}}
@@ -299,7 +299,7 @@ def test_a_low_rate_is_done_only_when_both_sends_land(requests_mock, monkeypatch
         before = len(calls(requests_mock, "set_charging_amps"))
         assert p.setAmps(VIN, 4).kind == kind and len(calls(requests_mock, "set_charging_amps")) - before == sent   # no second send after an unsettled first
 
-def test_an_expired_token_on_wake_is_refreshed_at_fleet_auth_once(requests_mock, monkeypatch):   # PARTIAL: wake 401
+def test_an_expired_token_on_wake_is_refreshed_at_fleet_auth_once(requests_mock, monkeypatch):
     from tests.unit.teslatokens import FLEET_REFRESH_URL
     from tests.unit.teslatokens import AUTH_TOKEN_URL
     from tests.unit.teslaapi_helpers import token_response
@@ -308,7 +308,7 @@ def test_an_expired_token_on_wake_is_refreshed_at_fleet_auth_once(requests_mock,
     fleetAuth = requests_mock.post(FLEET_REFRESH_URL, json=token_response(fleet_token(jti="new"))); owner = requests_mock.post(AUTH_TOKEN_URL, json={})
     assert p.wake(VIN).kind in O.SETTLED and len(calls(requests_mock, "wake_up")) == 2 and fleetAuth.call_count == 1 and owner.call_count == 0
 
-def test_a_failed_online_check_still_sends_the_stop(requests_mock):   # m2: no answer is not asleep
+def test_a_failed_online_check_still_sends_the_stop(requests_mock):   # no answer is not asleep
     api, reg, p = fleet(requests_mock)
     check = requests_mock.get(re.compile(r".*/api/1/vehicles/%s$" % VIN), status_code=500, json={})
     assert p.stopCharging(VIN).kind == O.DONE and check.call_count == 1 and len(calls(requests_mock, "charge_stop")) == 1

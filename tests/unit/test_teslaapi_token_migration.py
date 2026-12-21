@@ -188,7 +188,7 @@ def test_nothing_to_migrate():
 def test_synced_owner_marked_and_refresh_dropped_when_sync_on(
     tmp_path, fake_db, refresh_endpoints
 ):
-    # The live box: a TeslaMate-synced Owner token in carApi*, with
+    # A TeslaMate-synced Owner token in carApi*, with
     # TeslaMate's refresh token and the never-expires sentinel.
     saved = owner_token(jti="saved", expires_in=-3600)
     fresh = owner_token(jti="fresh")
@@ -234,7 +234,7 @@ def test_synced_owner_marked_when_sync_on_without_sentinel(tmp_path, fake_db):
 
 
 def test_sentinel_marks_synced_when_sync_off_at_load(tmp_path, refresh_endpoints):
-    # Review Focus 1: the same live-box settings, but sync is off at load
+    # The same settings, but sync is off at load
     # (no TeslaMate module, or the startup sync couldn't reach its DB).
     # Nearly expired, so a token that kept TeslaMate's refresh token would
     # be refreshed at once.

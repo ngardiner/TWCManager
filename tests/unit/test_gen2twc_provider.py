@@ -42,7 +42,7 @@ def test_ranges_follow_the_device_and_wiring():
     assert s2.maxPower == 16 * 240
 
 
-def test_vehicle_key_keeps_the_confirmed_car_while_plugged_state():  # ledger I5
+def test_vehicle_key_keeps_the_confirmed_car_while_plugged_state():
     m, s = make()
     reg = m.vehicleRegistry
     assert s.vehicleKey is None and s.occupied is None

@@ -143,7 +143,7 @@ def test_policy_state_view(policy_mod):
     assert set(data["policies"][0]["nodes"]) == {"g", "g-0", "g-1", "g-2"}
 
 
-def test_policy_state_survives_odd_values(policy_mod):  # Review Focus 1
+def test_policy_state_survives_odd_values(policy_mod):
     odd = SimpleNamespace(nan=float("nan"), obj=object())
     policy_mod.master.modules = {"Odd": {}}
     policy_mod.master.getModuleByName = (

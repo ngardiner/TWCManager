@@ -1,13 +1,11 @@
-# tests/unit/test_command_path_parity.py: the old-vs-new command behaviour
-# per install type (slim Task 14), with real modules and counted requests.
+# tests/unit/test_command_path_parity.py: the vehicle commands each install
+# type sends, with real modules and counted requests.
 #
 # Real TWCMaster, real TeslaAPI (every HTTP request goes through
 # requests_mock and is counted by URL), real TeslaBLE (only the tesla-control
 # run is replaced: None is a radio that does not answer), real HomeAssistant
 # (its session posts through requests_mock), and the real reconciler on a
-# test clock with its queues run inline. Each test is one row of the parity
-# table in the sdd report; the "old" numbers come from the same scenarios
-# run against origin/main (the report's harness).
+# test clock with its queues run inline.
 import re
 
 import pytest
@@ -51,7 +49,7 @@ def dollars(requests_mock):
     return round(sum(PRICE[k] * c[k] for k in PRICE), 4)
 
 
-# Row 4: Fleet-only, asleep; a policy raise 50 -> 80
+# Fleet-only, asleep; a policy raise 50 -> 80
 
 
 def test_fleet_only_raise_costs_the_same(requests_mock):
@@ -70,10 +68,10 @@ def test_fleet_only_raise_costs_the_same(requests_mock):
     assert dollars(requests_mock) == 0.023
 
 
-# Row 4b (#699, merge plan Finding 1): Fleet-only, asleep; wake_up answers
-# offline and the car comes online 59 s later. As main (#699): the free
-# online check notices it and the limit goes out, with no second wake. The
-# reads and the cost are row 4's: one wake, the read, one command
+# Fleet-only, asleep; wake_up answers offline and the car comes online 59 s
+# later. The free online check notices it and the limit goes out, with no
+# second wake. The reads and the cost are those of the raise above: one
+# wake, the read, one command
 
 
 def offlineWake(requests_mock, m, r, c, want, seconds=1800, online=59, api=FLEET):
@@ -200,7 +198,7 @@ def test_fleet_only_wake_http_errors_then_online_gets_the_limit(requests_mock):
 
 @pytest.mark.parametrize("start, wakes", [(False, 4), (True, 7)])
 def test_fleet_only_car_never_online_after_an_offline_wake(requests_mock, start, wakes):
-    # The car never answers, 4 h. A limit: each of its two arms (I2) gets a
+    # The car never answers, 4 h. A limit: each of its two arms gets a
     # wake and, after the 30-minute hold, one more: 4 wakes, then nothing.
     # With a start too, the start's desire spends its own: 7 in 4 h (the
     # worst case), never two inside one hold
@@ -277,7 +275,7 @@ def test_fleet_only_car_online_after_an_offline_wake_gets_the_start(requests_moc
 
 
 def test_owner_off_car_online_after_an_offline_wake_gets_the_limit(requests_mock):
-    # Row 4b for a car listed command_signing "off" on an Owner token: its
+    # offlineWake for a car listed command_signing "off" on an Owner token: its
     # wake takes the same hold, so the same single wake, all of it free
     m, r, v, c, api = install(owner=True, signing="off", held=(90, 50))
     v.observe("chargeLimit", 50, "OwnerAPI", at=c() - 600)
@@ -291,7 +289,7 @@ def test_owner_off_car_online_after_an_offline_wake_gets_the_limit(requests_mock
     assert counts(requests_mock)["other"] == 0
 
 
-# Row 1: pure Gen2, no vehicle module; the heartbeat stops and starts
+# Pure Gen2, no vehicle module; the heartbeat stops and starts
 
 
 def test_pure_gen2_sets_desired_and_attempts_nothing(requests_mock):
@@ -305,7 +303,7 @@ def test_pure_gen2_sets_desired_and_attempts_nothing(requests_mock):
     assert m.settings.get("respondToSlaves", 1) == 1 and requests_mock.call_count == 0
 
 
-# Row 2: BLE-only; the policy lowers the limit twice (90 -> 70 -> 60)
+# BLE-only; the policy lowers the limit twice (90 -> 70 -> 60)
 
 
 def test_ble_only_limits_never_wake_to_lower(requests_mock):
@@ -327,8 +325,8 @@ def test_ble_only_limits_never_wake_to_lower(requests_mock):
     assert m.heldLimits.get(VIN) == HeldLimit(90, 60)
 
 
-# Row 3b (#659): an Owner token and a car listed command_signing "off" take
-# the Fleet-only paths of rows 4, 9 and 28 (and a car that never wakes),
+# An Owner token and a car listed command_signing "off" take the Fleet-only
+# paths of a raise, a 500 to a limit and a stop (and a car that never wakes),
 # request for request and with the same per-desire paid records, on the
 # free Owner API
 
@@ -420,7 +418,7 @@ def test_owner_only_off_car_matches_fleet_only(requests_mock, scenario):
     assert owner == fleet
 
 
-# Row 3c (Phase 3.5 Task 6): both tokens and a car listed command_signing
+# Both tokens and a car listed command_signing
 # "off". The provider order decides, and OwnerAPI ranks before FleetAPI: a
 # policy raise on an asleep car and a start go to the free Owner API only
 
@@ -447,14 +445,14 @@ def test_both_tokens_off_car_commands_free(requests_mock):
 
 @pytest.mark.parametrize("scenario", ["raise", "retry", "asleep", "stop"])
 def test_both_tokens_off_car_matches_owner_only(requests_mock, scenario):
-    # Row 3b's scenarios with a Fleet token added: the same Owner requests
+    # The Owner-token scenarios above with a Fleet token added: the same Owner requests
     # and paid records, and no Fleet request, even when the car never answers
     owner = off_car_run(requests_mock, scenario, OWNER, owner=True)
     both = off_car_run(requests_mock, scenario, OWNER, owner=True, fleet=True)
     assert both == owner
 
 
-# Row 3: Owner token only (read-only); a policy limit and a stop
+# Owner token only (read-only); a policy limit and a stop
 
 
 def test_owner_only_never_commands(requests_mock):
@@ -468,7 +466,7 @@ def test_owner_only_never_commands(requests_mock):
     assert requests_mock.call_count == 0
 
 
-# Rows 5 and 6: BLE + Fleet, the BLE radio down (the car is awake)
+# BLE + Fleet, the BLE radio down (the car is awake)
 
 
 def test_ble_plus_fleet_waits_five_minutes(requests_mock):
@@ -504,7 +502,7 @@ def test_ble_plus_fleet_stop_waits_a_minute(requests_mock):
     assert counts(requests_mock)["free"] == 1 and len(b.runs) == 2
 
 
-# Row 7: TeslaMate + BLE; the user sets 80 in the app while we hold 50
+# TeslaMate + BLE; the user sets 80 in the app while we hold 50
 
 
 def test_telemetry_limit_change_is_adopted(requests_mock):
@@ -523,7 +521,7 @@ def test_telemetry_limit_change_is_adopted(requests_mock):
     assert m.heldLimits.get(VIN) is None and requests_mock.call_count == 0
 
 
-# Row 8: BLE + Fleet; the app starts a car the heartbeat stopped
+# BLE + Fleet; the app starts a car the heartbeat stopped
 
 
 def test_app_start_is_overridden_over_ble(requests_mock):
@@ -541,7 +539,7 @@ def test_app_start_is_overridden_over_ble(requests_mock):
     )  # once per newer reading
 
 
-# Row 9: Fleet-only; Fleet answers 500 to a limit
+# Fleet-only; Fleet answers 500 to a limit
 
 
 def test_fleet_failure_is_retried_once(requests_mock):
@@ -555,7 +553,7 @@ def test_fleet_failure_is_retried_once(requests_mock):
     ) == (0, 0, 2)
 
 
-# Row 10: Fleet + Home Assistant; Fleet fails a limit
+# Fleet + Home Assistant; Fleet fails a limit
 
 
 def test_fleet_then_ha_never_in_one_desire(requests_mock):
@@ -572,7 +570,7 @@ def test_fleet_then_ha_never_in_one_desire(requests_mock):
     assert paid(requests_mock) == (0, 0, 2) and counts(requests_mock)["ha"] == 0
 
 
-# Gen3 rows (11, 29, 30): two units on one circuit, the cars named on them
+# Gen3: two units on one circuit, the cars named on them
 
 
 def gen3(m, *cars):
@@ -592,7 +590,7 @@ def gen3(m, *cars):
     return ctl, gp, units
 
 
-def test_gen3_stop_routes(requests_mock):  # row 11
+def test_gen3_stop_routes(requests_mock):
     m, r, v, c, api = install(located=False)
     b = realBle(m, vins=(VIN, VIN2))
     ctl, gp, (a, u2) = gen3(m, VIN, VIN2)
@@ -613,7 +611,7 @@ def test_gen3_stop_routes(requests_mock):  # row 11
 
 def test_gen3_shared_headroom_meets_the_budget(
     requests_mock,
-):  # row 29, the wiring rule
+):  # the wiring rule
     from tests.unit.gen3_helpers import headroom
 
     m, r, v, c, api = install(located=False)
@@ -627,7 +625,7 @@ def test_gen3_shared_headroom_meets_the_budget(
         )  # the circuit draws exactly its budget, in either order
 
 
-def test_gen3_cloud_vin_is_free(requests_mock):  # row 30
+def test_gen3_cloud_vin_is_free(requests_mock):
     from tests.unit.teslaapi_helpers import VIN as WC_VIN
     from tests.unit.gen3_helpers import setupWithVins as wcSetup
     from tests.unit.gen3_helpers import vitals
@@ -641,7 +639,7 @@ def test_gen3_cloud_vin_is_free(requests_mock):  # row 30
     )  # products, live_status
 
 
-# Row 12: chargeStopMode 2 with BLE and Fleet; the heartbeat stops a car
+# chargeStopMode 2 with BLE and Fleet; the heartbeat stops a car
 
 
 def onTwc(m, v):
@@ -675,7 +673,7 @@ def test_stop_mode_2_ble_then_disruptive(requests_mock):
         assert paid(requests_mock) == (0, 0, 0)  # Fleet never
 
 
-# Rows 13 and 14: chargeRateControl 3 and 1, Fleet-only car on a TWC
+# chargeRateControl 3 and 1, Fleet-only car on a TWC
 
 
 def fleetPoint(requests_mock, mode, **car):
@@ -727,7 +725,7 @@ def test_mode_1_lift_once_per_session(requests_mock):
     assert amps(requests_mock) == [] and paid(requests_mock) == (0, 0, 0)
 
 
-# Row 15: Fleet token rejected (401) on a limit
+# Fleet token rejected (401) on a limit
 
 
 def test_fleet_401_retires(requests_mock):
@@ -741,7 +739,7 @@ def test_fleet_401_retires(requests_mock):
     assert m.desired.record(VIN, CHARGE_LIMIT).excluded == {"FleetAPI": O.REFUSED}
 
 
-# Row 16: Home Assistant only, two cars; the heartbeat stops one
+# Home Assistant only, two cars; the heartbeat stops one
 
 
 def test_ha_only_targeted_stop(requests_mock):
@@ -764,11 +762,11 @@ def test_ha_only_targeted_stop(requests_mock):
     assert posts == [{"entity_id": "switch.one"}] and counts(requests_mock)["ha"] == 1
 
 
-# Rows 17a and 17b: a held limit, the car gone
+# A held limit, the car gone
 
 
 def test_vanished_car_restore_is_hourly_and_free(requests_mock):
-    # The live box's shape: ble_only, the Tesla API for free reads only
+    # ble_only, the Tesla API for free reads only
     m, r, v, c, api = install(owner=True, fleet=True, policy="ble_only", held=(90, 50))
     b = realBle(m, answers=None)
     v.observe("chargeLimit", 50, "TeslaMateVehicle")
@@ -796,10 +794,10 @@ def test_vanished_car_restore_with_fleet_is_bounded(requests_mock):
     assert commands(requests_mock) == [] and paid(requests_mock) == (0, 0, 0)
 
 
-# Row 18 is test_reconciler_queues.py::test_drain_runs_pending_stops_only (no HTTP)
+# The drain's pending stops: test_reconciler_queues.py::test_drain_runs_pending_stops_only (no HTTP)
 
 
-# Row 19: Fleet-only; the car's own schedule is pending; the heartbeat starts
+# Fleet-only; the car's own schedule is pending; the heartbeat starts
 
 
 def test_scheduled_charge_skips_the_start(requests_mock):
@@ -817,7 +815,7 @@ def test_scheduled_charge_skips_the_start(requests_mock):
     assert requests_mock.call_count == 0
 
 
-# Row 20 and Task 10 I2: Fleet Telemetry streams while Fleet answers 408
+# Fleet Telemetry streams while Fleet answers 408
 
 
 def test_streaming_telemetry_with_fleet_408_is_bounded(requests_mock):
@@ -849,7 +847,7 @@ def test_streaming_telemetry_with_fleet_408_is_bounded(requests_mock):
     )  # within the cap of 4 sends and 1 wake per desire
 
 
-def test_telemetry_rearm_on_a_start_is_once_per_desire(requests_mock):  # Task 10 I2
+def test_telemetry_rearm_on_a_start_is_once_per_desire(requests_mock):
     m, r, v, c, api = install(fleet=True)
     car = FleetCar(requests_mock, state="online")
     car._command = lambda req, ctx: (
@@ -932,7 +930,7 @@ def test_fleet_only_stop_is_the_same_while_the_twc_draws(requests_mock, drawing)
     assert commands(requests_mock) == [] and paid(requests_mock) == (0, 0, 0)
 
 
-# Row 21 (slim Task 12b M3): chargeRateControl 2, a rate Fleet cannot deliver
+# chargeRateControl 2, a rate Fleet cannot deliver
 
 
 def test_mode_2_undeliverable_rate_pays_twice(requests_mock):
@@ -941,10 +939,10 @@ def test_mode_2_undeliverable_rate_pays_twice(requests_mock):
     passes(r, c, 3600, each=lambda: pt.setTargetPower(10 * 240))
     assert (
         amps(requests_mock) == [10, 10] and s.pointAmps == 10
-    )  # one send, one blind retry; the TWC keeps the target (final review I1)
+    )  # one send, one blind retry; the TWC keeps the target
 
 
-# Final review I1: in mode 2 the TWC offers its maximum only once the car's
+# In mode 2 the TWC offers its maximum only once the car's
 # rate is confirmed; a rate that failed twice leaves the TWC at the target
 
 
@@ -971,7 +969,7 @@ def test_mode_2_twc_holds_the_target_until_the_car_rate_lands(requests_mock):
             )  # the paid bound holds; the TWC carries the rate (the wiring rule)
 
 
-# Row 23 (slim Task 10 M2): a spent re-arm lets the start go without the limit
+# A spent re-arm lets the start go without the limit
 
 
 def test_a_lower_that_wakes_a_refusing_car_rides_the_start_once_it_wakes(requests_mock):
@@ -1002,7 +1000,7 @@ def test_a_lower_that_wakes_a_refusing_car_rides_the_start_once_it_wakes(request
     assert paid(requests_mock) == (1, 2, 2) and car.charge["charge_limit_soc"] == 50
 
 
-# Row 24 (slim Task 12a I1): an anonymous Gen2 point in mode 1 stops
+# An anonymous Gen2 point in mode 1 stops
 
 
 def test_anonymous_stop_fans_out_as_main(requests_mock):
@@ -1028,7 +1026,7 @@ def test_anonymous_stop_fans_out_as_main(requests_mock):
     )  # no read: the stop needs none on a car known charging
 
 
-# Row 25 (slim Task 12b anonymous fan-out): a VIN-less Gen2 in mode 2 sets the rate
+# A VIN-less Gen2 in mode 2 sets the rate
 
 
 def test_vinless_rate_goes_to_the_plugged_in_car_only(requests_mock):
@@ -1059,7 +1057,7 @@ def test_vinless_rate_goes_to_the_plugged_in_car_only(requests_mock):
     ]  # vehicles[0] (VIN) is unplugged: never paid for
 
 
-# Row 26 (slim Task 12c, live 2026-10-16): a restart with the car plugged
+# A restart with the car plugged
 # in and asleep, no TWC VIN; the policy changes to Scheduled 70
 
 
@@ -1083,10 +1081,9 @@ def test_restart_with_the_car_plugged_in_and_asleep_gets_the_scheduled_limit(
     passes(
         r, c, 600, each=lambda: heartbeat(m, s, 0.0, state=0x03, amps_max=32)
     )  # plugged in, asleep, no VIN; the TWC echoes its last offer
-    # BASE's order again (Phase 4 Task 4): the tick's offer follows the
-    # reply in the same beat, so the lift is desired with the first reply,
-    # as at BASE, and goes before the start (held by the limit gap; the
-    # reconciler plans a rate before a start, Task 4b)
+    # The tick's offer follows the reply in the same beat, so the lift is
+    # desired with the first reply and goes before the start (held by the
+    # limit gap; the reconciler plans a rate before a start)
     assert [(cmd, args) for vin, cmd, args in b.runs] == [
         ("wake", None),
         ("charging-set-limit", 70),
@@ -1097,14 +1094,14 @@ def test_restart_with_the_car_plugged_in_and_asleep_gets_the_scheduled_limit(
     ]
     assert m.heldLimits.get(VIN) == HeldLimit(
         100, 70
-    )  # the limit first, then the BLE lift (main's rate broadcast), then
-    # main's start: TeslaMate's "Complete" predates the raise
+    )  # the limit first, then the BLE lift, then
+    # the start: TeslaMate's "Complete" predates the raise
     assert (
         requests_mock.call_count == 0
     )  # nothing paid, nothing free: presence came from TeslaMate
 
 
-# Row 27 (slim Task 12a ruling 2): chargeStopMode 2 adds no paid start
+# chargeStopMode 2 adds no paid start
 
 
 def test_mode_2_start_sends_no_paid_command(requests_mock):
@@ -1137,10 +1134,10 @@ def test_mode_2_start_sends_no_paid_command(requests_mock):
                 "charging-stop",
                 "wake",
                 "charging-start",
-            ]  # a free BLE start is allowed (the ruling)
+            ]  # a free BLE start is allowed
 
 
-# Row 28 (slim Task 12a I3): a car below minChargeLevel is never stopped
+# A car below minChargeLevel is never stopped
 
 
 def test_a_car_below_min_charge_level_is_not_stopped(requests_mock):
@@ -1154,8 +1151,7 @@ def test_a_car_below_min_charge_level_is_not_stopped(requests_mock):
     assert requests_mock.call_count == 0
 
 
-# Rows 29-30 (Phase 4 Task 3, (h)): a vehicle-only install, no wall
-# connector, is controlled by the tick's distributor; an hour of 10 s ticks
+# A vehicle-only install, no wall connector, is controlled by the tick's distributor; an hour of 10 s ticks
 # at a 16 A budget, the car charging at home
 
 
@@ -1185,7 +1181,7 @@ def test_ble_only_vehicle_install_gets_its_rate_with_nothing_paid(requests_mock)
     assert paid(requests_mock) == (0, 0, 0)
 
 
-# Presence rows: one applicability rule per message. Each states its paid
+# Presence: one applicability rule per message. Each test states its paid
 # tuple (vehicle_data, wake_up, command)
 
 
@@ -1403,7 +1399,7 @@ def test_presumed_fleet_only_car_read_outside_is_sent_nothing(requests_mock):
 
 
 def test_unplug_restores_over_ble_at_once(requests_mock):
-    # Scenario 7; paid == (0, 0, 0)
+    # paid == (0, 0, 0)
     m, r, v, c, api = install(held=(90, 50))
     b = realBle(m)
     v.observe("chargeLimit", 50, TM)
@@ -1443,7 +1439,7 @@ def test_ble_only_departure_never_pays(requests_mock):
 
 
 def test_replug_before_the_remote_restore_sends_none(requests_mock):
-    # Scenario 8: the plug-in is an arrival, at the limit already held;
+    # The plug-in is an arrival, at the limit already held;
     # paid == (0, 0, 0)
     m, r, v, c, api = install(fleet=True, held=(90, 50))
     b = realBle(m, answers=None)
@@ -1462,7 +1458,7 @@ def test_replug_before_the_remote_restore_sends_none(requests_mock):
 def test_fleet_only_unplug_one_remote_restore_plug_one_remote_apply(
     requests_mock,
 ):
-    # Scenario 17: the apply reads the limit first, its last write being
+    # The apply reads the limit first, its last write being
     # stale by then: paid == (1, 0, 2)
     m, r, v, c, api = install(fleet=True, held=(90, 50))
     car = FleetCar(requests_mock, state="online", limit=50)
@@ -1479,7 +1475,7 @@ def test_fleet_only_unplug_one_remote_restore_plug_one_remote_apply(
 
 
 def test_fleet_only_restore_to_a_car_found_asleep_is_held(requests_mock):
-    # Scenario 18: asleep, never woken for a restore; its free online check
+    # Asleep, never woken for a restore; its free online check
     # holds it: paid == (0, 0, 0)
     m, r, v, c, api = install(fleet=True, held=(90, 50))
     FleetCar(requests_mock, state="asleep", limit=50)
@@ -1493,7 +1489,7 @@ def test_fleet_only_restore_to_a_car_found_asleep_is_held(requests_mock):
 def test_2026_10_11_unplug_ble_silence_inside_radius_policy_cycles_send_nothing(
     requests_mock,
 ):
-    # Scenario 1: the unplug departs it; policy cycles never re-apply, and
+    # The unplug departs it; policy cycles never re-apply, and
     # the restore is the hourly BLE retry only; paid == (0, 0, 0)
     m, r, v, c, api = install(owner=True, fleet=True, policy="ble_only", held=(90, 50))
     b = realBle(m, answers=None)
@@ -1505,7 +1501,7 @@ def test_2026_10_11_unplug_ble_silence_inside_radius_policy_cycles_send_nothing(
 
 
 def test_departing_car_is_never_presumed_present(requests_mock):
-    # Scenario 19: unplugged and driving off, the policy limit is never sent;
+    # Unplugged and driving off, the policy limit is never sent;
     # the restore goes at the drive start; paid == (0, 0, 0)
     m, r, v, c, api = install(held=(90, 50))
     b = realBle(m)
@@ -1541,28 +1537,28 @@ def startup(requests_mock, charging):
 def test_startup_asleep_car_is_presumed_and_not_woken_until_charging_needs_it(
     requests_mock,
 ):
-    # Scenario 9: the start wakes it; paid == (1, 1, 1)
+    # The start wakes it; paid == (1, 1, 1)
     m, v, car = startup(requests_mock, "Stopped")
     assert commands(requests_mock) == ["charge_start"]
     assert paid(requests_mock) == (1, 1, 1)
 
 
 def test_startup_wake_finds_the_car_unplugged_and_sends_nothing(requests_mock):
-    # Scenario 10: paid == (1, 1, 0)
+    # paid == (1, 1, 0)
     m, v, car = startup(requests_mock, "Disconnected")
     assert commands(requests_mock) == [] and paid(requests_mock) == (1, 1, 0)
     assert m.desired.get(VIN, CHARGING) is None
 
 
 def test_startup_wake_finds_the_car_plugged_and_starts_charging(requests_mock):
-    # Scenario 11: paid == (1, 1, 1)
+    # paid == (1, 1, 1)
     m, v, car = startup(requests_mock, "Stopped")
     assert car.charge["charging_state"] == "Charging"
     assert Presence.pluggedHere(m, v) and paid(requests_mock) == (1, 1, 1)
 
 
 def test_ble_silent_umc_car_with_telemetry_inside_radius_is_home(requests_mock):
-    # Scenario 13: no TWC; TeslaMate says charging inside; BLE silent: the
+    # No TWC; TeslaMate says charging inside; BLE silent: the
     # lower goes by Fleet after the free wait; paid == (0, 0, 1)
     m, r, v, c, api = install(fleet=True)
     b = realBle(m, answers=None)
@@ -1978,7 +1974,7 @@ def twoCarsHome(requests_mock, **kw):
 
 
 def test_vin_less_single_candidate_plug_one_apply(requests_mock, monkeypatch):
-    # Scenario 3: away, home, then plugged in on a TWC that reads no VIN: the
+    # Away, home, then plugged in on a TWC that reads no VIN: the
     # only candidate is named and the policy limit goes once over BLE;
     # paid == (0, 0, 0)
     m, r, v, c, api = install(fleet=True, at=AWAY)
@@ -1998,7 +1994,7 @@ def test_vin_less_single_candidate_plug_one_apply(requests_mock, monkeypatch):
 
 
 def test_vin_less_two_candidates_ble_pilot_one_apply(requests_mock, monkeypatch):
-    # Scenario 4: two cars at home, each given the policy limit once; BLE
+    # Two cars at home, each given the policy limit once; BLE
     # reads one charging at the TWC's 32 A pilot and the other unplugged:
     # that one is named and it alone is rated; paid == (0, 0, 0)
     m, r, v, two, c, b = twoCarsHome(requests_mock)
@@ -2020,7 +2016,7 @@ def test_vin_less_two_candidates_ble_pilot_one_apply(requests_mock, monkeypatch)
 def test_vinless_ambiguous_plug_rates_nobody_and_logs_once(
     requests_mock, monkeypatch, caplog
 ):
-    # Scenario 5: two cars at home, BLE answers neither: nobody is named or
+    # Two cars at home, BLE answers neither: nobody is named or
     # rated, and the ambiguity logs once for the plug; paid == (0, 0, 0)
     m, r, v, two, c, b = twoCarsHome(requests_mock)
     m.settings["chargeRateControl"] = "2"
@@ -2039,8 +2035,8 @@ def test_vinless_ambiguous_plug_rates_nobody_and_logs_once(
 
 
 def test_vinless_rate_never_falls_back_to_vehicles_0(requests_mock):
-    # (h): row 25 with neither car plugged in: the anonymous point rates
-    # nobody, where main rated vehicles[0]; paid == (0, 0, 0)
+    # A VIN-less Gen2 in mode 2 with neither car plugged in: the anonymous
+    # point rates nobody, never vehicles[0]; paid == (0, 0, 0)
     m, r, v, c, api = install(fleet=True)
     api.addVehicle({"id": 2, "vin": VIN2, "display_name": "Two"})
     for vin in (VIN, VIN2):
@@ -2066,7 +2062,7 @@ def test_vinless_rate_never_falls_back_to_vehicles_0(requests_mock):
 
 
 def test_supercharger_telemetry_plugged_is_not_home(requests_mock, monkeypatch):
-    # Scenario 6: the car charges at a Supercharger, its live feed saying
+    # The car charges at a Supercharger, its live feed saying
     # plugged in, as something plugs in at home on a TWC that reads no VIN:
     # the car is not home, not named and not applied; paid == (0, 0, 0)
     m, r, v, c, api = install(fleet=True, at=AWAY)
@@ -2297,7 +2293,7 @@ def unnamedAt00(requests_mock, monkeypatch):
     b._fetch_state_json = chargeRead()
     s = gen2(monkeypatch, m, c, vin=None)
     s.protocolVersion = 2
-    m.setMaxAmpsToDivideAmongSlaves(0)  # nothing to share until a row says
+    m.setMaxAmpsToDivideAmongSlaves(0)  # nothing to share until the test offers power
     attributeQueued(m)
     assert s.vehicleKey == "anon:8244"
     v.observe("batteryLevel", 50, "FleetAPI")
@@ -2407,7 +2403,7 @@ def test_box_2026_10_19_no_ble_run_for_a_car_driving_or_away(requests_mock):
 
 
 def checkedCar(requests_mock, monkeypatch, fleet="online", ping="online"):
-    # The box, 2026-10-20 12:44: the car named on TWC 8244 at 03 with 47 A,
+    # 12:44: the car named on TWC 8244 at 03 with 47 A,
     # BLE in range answering its sleep status, Fleet with the car's state;
     # BLE's charge read follows the plug, each read's time in b.reads
     m, r, v, c, api = install(fleet=True)

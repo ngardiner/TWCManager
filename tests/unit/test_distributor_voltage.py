@@ -1,13 +1,12 @@
 """
 distributeEVSEPower budgets with the voltage the TWCs measure.
 
-The budget used to be amps * defaultVoltage * numberOfPhases, while
 Gen2TWC.setTargetPower() converts the watts back with the voltage the TWC
-measures. With defaultVoltage set to the 400 V line-to-line voltage of a
-three-phase supply (every other use treats it as per-phase) and a TWC
-measuring ~240 V per phase, a 16 A Charge Now or schedule offered
-16 * 400 / 240 = 26.7 A, capped at the wiring limit, and green energy
-offered 1.67x the surplus.
+measures, so a budget of amps * defaultVoltage * numberOfPhases is wrong.
+With defaultVoltage set to the 400 V line-to-line voltage of a three-phase
+supply (every other use treats it as per-phase) and a TWC measuring ~240 V
+per phase, it would offer 16 * 400 / 240 = 26.7 A for a 16 A Charge Now or
+schedule, capped at the wiring limit, and green energy 1.67x the surplus.
 """
 
 from types import SimpleNamespace

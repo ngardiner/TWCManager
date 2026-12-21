@@ -27,7 +27,7 @@ from tests.unit.command_helpers import (
 from tests.unit.gen2_helpers import VIN
 from tests.unit.reconcile_helpers import AWAY, placeAt, runPending, setup
 
-# body-controller-state's answer, as the live box's tesla-control prints it
+# body-controller-state's answer, as tesla-control prints it
 ASLEEP = (
     b'{\n\t"vehicleLockState": "VEHICLELOCKSTATE_UNLOCKED",\n'
     b'\t"vehicleSleepStatus": "VEHICLE_SLEEP_STATUS_ASLEEP",\n'

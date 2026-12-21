@@ -98,7 +98,7 @@ def test_master_wires_store_and_reconciler_on_one_clock():
     assert m.desired.peek(VIN) is None                                     # registry.removed wired
     assert m.policyLimit is UNDECIDED and m.reconciler.desired is m.desired
 
-def test_debug_route_submits_through_the_master_reconciler():               # ledger L35
+def test_debug_route_submits_through_the_master_reconciler():
     from tests.unit.web_helpers import _handler, _post
     m, s = make(); m.providerOrder.register(ble(O.Outcome(O.DONE))); inline(m.reconciler)    # the master's own reconciler
     m.vehicleRegistry.getOrCreate(VIN, "t")
@@ -135,7 +135,7 @@ def test_legacy_ids_resolve_once_from_the_first_vehicle_list(requests_mock, capl
     assert not m.heldLimits.waiting() and m.tasks == [{"cmd": "saveSettings"}]
     warned = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     assert len(warned) == 1 and "44" in warned[0] and "75%" in warned[0]       # unmatched: dropped, one warning naming the ID and its limit
-    assert any("33" in r.getMessage() and "70%" in r.getMessage() and VIN4 in r.getMessage() for r in caplog.records if r.levelno == logging.INFO)   # the discard is logged (M5)
+    assert any("33" in r.getMessage() and "70%" in r.getMessage() and VIN4 in r.getMessage() for r in caplog.records if r.levelno == logging.INFO)   # the discard is logged
     assert "Car API get vehicles: HTTP 200" in caplog.text                       # the INFO8 lines were captured
     assert not any(t in caplog.text for t in (api.ownerSlot.accessToken, api.fleetSlot.accessToken))
     m.vehicleRegistry = VehicleRegistry({}); api = new_api(master=m); api.storeToken(owner_token()); api.storeToken(fleet_token())   # nothing listed: a fresh registry
@@ -160,7 +160,7 @@ def test_an_unresolved_id_survives_a_restart():
     api, m = legacyApi(settings); saved = json.loads(json.dumps(m.settings))
     api2, m2 = legacyApi(saved); assert m2.heldLimits.waiting() and m2.heldLimits.get(VIN) == HeldLimit(80, 60)
 
-def test_vehicle_list_loads_without_any_legacy_command(requests_mock):       # C1, paid counted
+def test_vehicle_list_loads_without_any_legacy_command(requests_mock):       # paid counted
     master = FakeMaster(); master.vehicleRegistry = VehicleRegistry({}); api = new_api(master=master); api.storeToken(fleet_token())
     requests_mock.get(FLEET_NA_URL, text=listing((1, VIN)))
     api.loadList(); api.loadList()
@@ -185,13 +185,13 @@ def test_ble_never_sets_a_limit_it_cannot_read_but_another_channel_s_reading_wil
     c.t += 3600; v.observe("chargeLimit", 90, "TeslaMateVehicle"); r.pass_()
     assert b.calls == [("setChargeLimit", VIN, 50)] and m.heldLimits.get(VIN) == HeldLimit(90, 50)
 
-def test_a_satisfied_restore_removes_the_held_record():                    # ledger c6
+def test_a_satisfied_restore_removes_the_held_record():
     m, r, v, c = setup(ble(O.Outcome(O.DONE))); m.heldLimits.set(VIN, 90, 50); v.observe("chargeLimit", 90, "TeslaBLE")
     m.desired.set(VIN, CHARGE_LIMIT, 90, "restore", restore=True)
     assert r.pass_() == 0 and m.heldLimits.get(VIN) is None and m.heldLimits.holding() == []
     assert m.desired.get(VIN, CHARGE_LIMIT) is None and prov(m, "TeslaBLE").calls == []
 
-# Fix round 1
+# Fleet cars off their point; held limits and the vehicle list
 
 FLEET_CAR = "https://fleet-api.prd.na.vn.cloud.tesla.com/api/1/vehicles/" + VIN
 
@@ -214,36 +214,36 @@ def fleetCarOffItsPoint(requests_mock, home):
 def paid(requests_mock):
     return [q.url.split("?")[0].split("/")[-1] for q in requests_mock.request_history if q.url.split("?")[0] != FLEET_CAR]
 
-def test_live_telemetry_places_a_departing_car_for_free(requests_mock):   # main's telemetry placement, paid counted
+def test_live_telemetry_places_a_departing_car_for_free(requests_mock):   # paid counted
     m, r, car = fleetCarOffItsPoint(requests_mock, home=True)                                     # awake: a paid read would go out, and say home
     v = m.vehicleRegistry.get(VIN); v.observe("state", "online", "TeslaMateVehicle"); placeAt(m, v, AWAY)
     _restoreDeparted(m); d = m.desired.get(VIN, CHARGE_LIMIT)
     assert v.syncSource == "TeslaMateVehicle" and d.restore and d.value == 90 and requests_mock.call_count == 0
 
-def test_a_policy_change_while_the_car_is_away_sends_nothing(requests_mock):  # C1, paid counted
+def test_a_policy_change_while_the_car_is_away_sends_nothing(requests_mock):  # paid counted
     m, r, car = fleetCarOffItsPoint(requests_mock, home=False)
     placeAt(m, m.vehicleRegistry.get(VIN), AWAY); _restoreDeparted(m); r.pass_(); before = len(requests_mock.request_history)
     m.setPolicyLimit(60, transition=True); r.pass_()
     assert m.desired.get(VIN, CHARGE_LIMIT).value == 90 and len(requests_mock.request_history) == before
 
-def test_a_limit_recorded_while_an_id_waits_keeps_the_legacy_normal(caplog):  # I1
+def test_a_limit_recorded_while_an_id_waits_keeps_the_legacy_normal(caplog):
     m, s = make(); m.settings["chargeLimits"] = {"11": [90, 50]}; m.heldLimits.load()
     m.heldLimits.set(VIN, 50, 60)                                               # the reconciler, from a car still at our old 50
     with caplog.at_level(logging.INFO):
         m.heldLimits.resolveLegacyIds({"11": VIN})
     assert m.heldLimits.get(VIN) == HeldLimit(90, 60) and "50%" in caplog.text and "90%" in caplog.text
 
-def test_a_failed_boot_list_load_recovers_without_an_arrival(requests_mock):  # I2
+def test_a_failed_boot_list_load_recovers_without_an_arrival(requests_mock):
     master = FakeMaster(); master.vehicleRegistry = VehicleRegistry({}); api = new_api(master=master); api.storeToken(fleet_token())
     requests_mock.get(FLEET_NA_URL, [{"status_code": 500, "text": "{}"}, {"text": listing((1, VIN))}])
     api.loadList(); assert len(api.registry.attached("TeslaAPI")) == 0 and api.listPending()   # the boot list load failed
     api.loadList(); assert len(api.registry.attached("TeslaAPI")) == 1 and not api.listPending()      # the periodic retry
     assert [q.method for q in requests_mock.request_history] == ["GET", "GET"]
 
-# Restart presence (slim Task 12c): the 2026-10-16 live failure
+# Restart presence: a restart with the car plugged in and asleep
 
 def restarted(requests_mock, position=HOME, held=True, claim=True):
-    # The live box after a restart: commandPolicy ble_only; a car the Owner and Fleet tokens
+    # After a restart: commandPolicy ble_only; a car the Owner and Fleet tokens
     # list and BLE has paired, held at 50 (normal 100) by the migrated record; asleep at SOC 51
     # with TeslaMate's retained position. Presence comes from its events
     m, r, v, c = setup(ble(O.Outcome(O.DONE)), here=False); m.settings.update(commandPolicy="ble_only", homeLat=HOME[0], homeLon=HOME[1])
@@ -261,7 +261,7 @@ def restarted(requests_mock, position=HOME, held=True, claim=True):
 def paidCalls(requests_mock):
     return [q.url for q in requests_mock.request_history if re.search(r"vehicle_data|wake_up|/command/", q.url)]
 
-def test_a_restart_with_the_car_plugged_in_and_asleep_still_gets_the_policy_limit(requests_mock):   # live 2026-10-16, paid counted
+def test_a_restart_with_the_car_plugged_in_and_asleep_still_gets_the_policy_limit(requests_mock):   # paid counted
     m, r, v, car = restarted(requests_mock)
     m.setPolicyLimit(70, transition=True)                                                        # Scheduled, on the first pass
     assert m.desired.get(VIN, CHARGE_LIMIT).value == 70 and presence(m, v) == AT_HOME           # placed for free: TeslaMate's position
@@ -269,7 +269,7 @@ def test_a_restart_with_the_car_plugged_in_and_asleep_still_gets_the_policy_limi
     assert b.calls == [("wake", VIN, None), ("setChargeLimit", VIN, 70)]                         # a raise wakes over BLE, then sends
     assert m.heldLimits.get(VIN) == HeldLimit(100, 70)
     assert paidCalls(requests_mock) == [] and requests_mock.call_count == 0                     # presence cost nothing; Fleet/Owner never commanded
-    startAfterRaise(m, r)                                                                        # TeslaMate's "Complete" predates the raise (parity row 26)
+    startAfterRaise(m, r)                                                                        # TeslaMate's "Complete" predates the raise
     i = b.calls.index(("startCharging", VIN, None)); assert [x[0] for x in b.calls].count("startCharging") == 1   # once, over BLE
     assert b.calls[i - 1] == ("wake", VIN, None) and b.calls.index(("setChargeLimit", VIN, 70)) < i  # after the limit, with its wake
     assert requests_mock.call_count == 0
@@ -279,13 +279,13 @@ def startAfterRaise(m, r):
     s = m.getSlaveTWCs()[0]; s.protocolVersion = 2; m.setMaxAmpsToDivideAmongSlaves(32); c = m.vehicleRegistry._clock
     for _ in range(6): heartbeat(m, s, 0.0, state=0x03, amps_max=32); c.t += 30; r.pass_()   # the TWC echoes its offer
 
-def test_a_complete_read_after_the_raise_still_satisfies_the_start(requests_mock):   # parity row 26
+def test_a_complete_read_after_the_raise_still_satisfies_the_start(requests_mock):
     m, r, v, car = restarted(requests_mock); m.setPolicyLimit(70, transition=True); r.pass_()
     m.vehicleRegistry._clock.t += 1; v.observe("chargingState", "Complete", "TeslaMateVehicle")   # read after our write: really complete
     startAfterRaise(m, r)
     assert "startCharging" not in [x[0] for x in prov(m, "TeslaBLE").calls] and requests_mock.call_count == 0
 
-def test_a_held_car_with_no_known_position_is_present(requests_mock):   # main's wasAtHome
+def test_a_held_car_with_no_known_position_is_present(requests_mock):
     m, r, v, car = restarted(requests_mock, position=None)
     bleAnswers(m)                                                                                # presumed: the ping answers
     m.setPolicyLimit(70, transition=True); r.pass_()
@@ -305,7 +305,7 @@ def test_a_held_car_a_free_position_places_away_gets_its_normal_limit_back(reque
     r.pass_(); assert prov(m, "TeslaBLE").calls == [("setChargeLimit", VIN, 100)]               # a restore never wakes
     assert requests_mock.call_count == 0
 
-def test_a_vinless_gen2_after_a_restart_is_an_anonymous_plug_session(requests_mock):   # main's unaddressed lift and start, paid counted
+def test_a_vinless_gen2_after_a_restart_is_an_anonymous_plug_session(requests_mock):   # paid counted
     m, r, v, car = restarted(requests_mock); s = m.getSlaveTWCs()[0]; s.protocolVersion = 2; m.setMaxAmpsToDivideAmongSlaves(32)
     m.setPolicyLimit(70, transition=True)
     for _ in range(2): heartbeat(m, s, 0.0, state=0x03, amps_max=32)                            # plugged in, asleep, drawing nothing; no VIN; the TWC echoes its offer
@@ -315,7 +315,7 @@ def test_a_vinless_gen2_after_a_restart_is_an_anonymous_plug_session(requests_mo
     for _ in range(3): r.pass_()
     b = prov(m, "TeslaBLE")
     assert b.calls == [("wake", VIN, None), ("setChargeLimit", VIN, 70),                        # the limit first
-                       ("wake", VIN, None), ("setAmps", VIN, s.wiringMaxAmps)]                   # the BLE lift may wake the car, as main's; the start waits out the limit gap
+                       ("wake", VIN, None), ("setAmps", VIN, s.wiringMaxAmps)]                   # the BLE lift may wake the car; the start waits out the limit gap
     assert requests_mock.call_count == 0
     heartbeat(m, s, 0.0, state=0x00)                                                              # the 00 asks for a check of the car
     assert s.vehicleKey is None and m.vehicleRegistry.get("anon:8244") is not None             # no car at 00, the session kept until the check
@@ -332,28 +332,28 @@ def test_a_car_its_twc_names_stays_at_home_whatever_its_stale_fix_says(requests_
     m.setPolicyLimit(70, transition=False); assert not m.desired.get(VIN, CHARGE_LIMIT).restore   # no restore, no flip
     s.reportedState = 0x00; assert presence(m, v) == NOT_HOME                                    # the TWC no longer reports a plug: the fix decides
 
-def test_a_held_car_with_no_position_or_ble_is_present_for_a_cloud_provider(requests_mock):   # main's wasAtHome without BLE (review I1)
+def test_a_held_car_with_no_position_or_ble_is_present_for_a_cloud_provider(requests_mock):
     m, r, v, car = restarted(requests_mock, position=None, claim=False); m.settings["commandPolicy"] = "prefer_ble"
     assert presentVehicles(m, C.SET_CHARGE_LIMIT) == [v]                                          # Fleet is the only candidate
     m.setPolicyLimit(70, transition=True); assert m.desired.get(VIN, CHARGE_LIMIT).value == 70 and requests_mock.call_count == 0
     m, r, v, car = restarted(requests_mock, position=None, held=False, claim=False); m.settings["commandPolicy"] = "prefer_ble"
     assert presentVehicles(m, C.SET_CHARGE_LIMIT) == [v] and presence(m, v) == PRESUMED          # holding nothing: still presumed
 
-def test_a_listed_car_not_yet_located_is_in_the_broadcast(requests_mock):   # main's "or not yet located"
+def test_a_listed_car_not_yet_located_is_in_the_broadcast(requests_mock):
     m, r, v, car = restarted(requests_mock, position=None, held=False, claim=False); m.settings["commandPolicy"] = "prefer_ble"
     assert presence(m, v) == PRESUMED and v.value("lat", 10000) == 10000 and not v.value("twcVin")
     assert candidates(m, C.START_CHARGING) == [v]                                                 # no position: still reached
     placeAt(m, v, AWAY); assert candidates(m, C.START_CHARGING) == []                             # placed away: not reached
     assert requests_mock.call_count == 0
 
-def test_an_away_fix_older_than_our_last_limit_write_is_no_departure(requests_mock):   # review M1
+def test_an_away_fix_older_than_our_last_limit_write_is_no_departure(requests_mock):
     m, r, v, car = restarted(requests_mock, position=AWAY); c = m.vehicleRegistry._clock
     c.t += 1; v.noteWrite("chargeLimit", 50, "TeslaBLE")                                         # we wrote the hold after that fix
     m.setPolicyLimit(70, transition=False); assert m.desired.get(VIN, CHARGE_LIMIT) is None      # away, but the fix predates the hold
     c.t += 1; placeAt(m, v, AWAY); m.setPolicyLimit(70, transition=False)                        # a newer fix shows the departure
     d = m.desired.get(VIN, CHARGE_LIMIT); assert d.restore and d.value == 100 and requests_mock.call_count == 0
 
-def test_an_away_fix_stamped_at_our_write_instant_is_no_departure(requests_mock):   # slim Task 13: the <= boundary
+def test_an_away_fix_stamped_at_our_write_instant_is_no_departure(requests_mock):   # the <= boundary
     m, r, v, car = restarted(requests_mock, position=AWAY); c = m.vehicleRegistry._clock
     v.noteWrite("chargeLimit", 50, "TeslaBLE")                                                   # a retained position redelivered with our write's stamp
     assert v.lastWrite("chargeLimit").at == v.latest("lat").at
@@ -361,7 +361,7 @@ def test_an_away_fix_stamped_at_our_write_instant_is_no_departure(requests_mock)
     c.t += 0.001; placeAt(m, v, AWAY); m.setPolicyLimit(70, transition=False)                    # any later fix shows it
     assert m.desired.get(VIN, CHARGE_LIMIT).restore
 
-def test_only_a_plugged_state_begins_the_session_and_a_checked_unplug_ends_it(requests_mock):   # review I2, paid counted
+def test_only_a_plugged_state_begins_the_session_and_a_checked_unplug_ends_it(requests_mock):   # paid counted
     m, r, v, car = restarted(requests_mock); s = m.getSlaveTWCs()[0]; s.protocolVersion = 2; m.setMaxAmpsToDivideAmongSlaves(32)
     for _ in range(2): heartbeat(m, s, 0.0, state=0x00, amps_max=32)                            # TeslaMate says "Complete" at home, but a TWC at 00 has no car
     assert s.vehicleKey is None and m.vehicleRegistry.get("anon:8244") is None and requests_mock.call_count == 0
@@ -373,7 +373,7 @@ def test_only_a_plugged_state_begins_the_session_and_a_checked_unplug_ends_it(re
     s.edgeAt -= s.CHECK_WAIT; heartbeat(m, s, 0.0, state=0x00)
     assert s.vehicleKey is None and m.vehicleRegistry.get("anon:8244") is None                   # the check finds it unplugged: the session ends
 
-def test_an_empty_twc_at_00_begins_no_session(requests_mock):   # review I2
+def test_an_empty_twc_at_00_begins_no_session(requests_mock):
     for position, state in ((HOME, "Disconnected"), (AWAY, "Complete")):                         # at home unplugged; plugged in elsewhere
         m, r, v, car = restarted(requests_mock, position=position); s = m.getSlaveTWCs()[0]; s.protocolVersion = 2
         v.observe("chargingState", state, "TeslaMateVehicle"); m.setMaxAmpsToDivideAmongSlaves(32)

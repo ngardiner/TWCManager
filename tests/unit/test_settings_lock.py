@@ -83,7 +83,7 @@ def test_load_reads_file_outside_lock_and_assigns_under_it(tmp_path):
 
 
 def test_stop_responding_writes_the_expiry_before_the_zero(tmp_path):
-    # Final review M1: the serial thread reads both without the lock; a 0
+    # The serial thread reads both without the lock; a 0
     # with the old, past expiry would be reset to 1 at once
     class Recording(dict):
         writes = []

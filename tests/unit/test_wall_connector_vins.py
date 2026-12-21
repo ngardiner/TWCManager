@@ -35,7 +35,7 @@ def test_known_vin_confirms_at_once_and_polling_stops(requests_mock):
     ctl.vinReader.clock.t += 600; vitals(u, True); vitals(u, True)
     assert len(liveCalls(requests_mock)) == 1
 
-def test_din_mismatch_keeps_the_single_candidate_guess_and_keeps_asking(requests_mock):   # I1
+def test_din_mismatch_keeps_the_single_candidate_guess_and_keeps_asking(requests_mock):
     api, reg, ctl, u = setup(requests_mock, din="other--din"); u.device_cfg["din"] = DIN
     car = reg.getOrCreate(VIN, "t"); car.observe("pluggedIn", True, "TeslaMateVehicle")
     vitals(u, True)
@@ -51,7 +51,7 @@ def guessed(requests_mock, cloudVin, known):
     if known: reg.getOrCreate(cloudVin, "TeslaMateVehicle")
     return api, reg, ctl, u, guess
 
-def test_a_differing_known_cloud_vin_replaces_the_guess(requests_mock):               # I1
+def test_a_differing_known_cloud_vin_replaces_the_guess(requests_mock):
     api, reg, ctl, u, guess = guessed(requests_mock, VIN, known=True)
     vitals(u, True)
     assert u.vehicleKey == VIN and reg.get(VIN).value("twcVin") == u.ID
@@ -59,20 +59,20 @@ def test_a_differing_known_cloud_vin_replaces_the_guess(requests_mock):         
     ctl.vinReader.clock.t += 600; vitals(u, True)
     assert len(liveCalls(requests_mock)) == 1                                # named by the cloud: polling stops
 
-def test_a_differing_unknown_cloud_vin_replaces_the_guess_once_confirmed(requests_mock):   # I1
+def test_a_differing_unknown_cloud_vin_replaces_the_guess_once_confirmed(requests_mock):
     api, reg, ctl, u, guess = guessed(requests_mock, VIN, known=False)
     vitals(u, True)
     assert u.vehicleKey == VIN2 and reg.get(VIN) is None and guess.value("twcVin") == u.ID   # pending: the guess stands
     ctl.vinReader.clock.t += 60; vitals(u, True)
     assert u.vehicleKey == VIN and guess.value("twcVin") is None and guess.value("pluggedIn") is False
 
-def test_an_equal_cloud_vin_confirms_the_guess_and_polling_stops(requests_mock):       # I1
+def test_an_equal_cloud_vin_confirms_the_guess_and_polling_stops(requests_mock):
     api, reg, ctl, u, guess = guessed(requests_mock, VIN2, known=True)
     vitals(u, True); assert u.vehicleKey == VIN2 and u.cloudVin == VIN2
     ctl.vinReader.clock.t += 60; vitals(u, True); ctl.vinReader.clock.t += 600; vitals(u, True)
     assert len(liveCalls(requests_mock)) == 1 and guess.value("pluggedIn") is True
 
-def test_the_departed_cars_vin_is_ignored_on_the_next_cars_edge(requests_mock):        # I2
+def test_the_departed_cars_vin_is_ignored_on_the_next_cars_edge(requests_mock):
     api, reg, ctl, u = setup(requests_mock); reg.getOrCreate(VIN, "t"); reg.getOrCreate(VIN2, "t")
     requests_mock.get(re.compile(r".*/energy_sites/7/live_status$"), [
         {"json": live(VIN)}, {"json": live(VIN)}, {"json": live(VIN2)}])
@@ -83,7 +83,7 @@ def test_the_departed_cars_vin_is_ignored_on_the_next_cars_edge(requests_mock): 
     ctl.vinReader.clock.t += 60; vitals(u, True)
     assert u.vehicleKey == VIN2
 
-def test_the_same_car_replugged_is_named_a_poll_later(requests_mock):                  # I2
+def test_the_same_car_replugged_is_named_a_poll_later(requests_mock):
     api, reg, ctl, u = setup(requests_mock); reg.getOrCreate(VIN, "t")
     vitals(u, True); assert u.vehicleKey == VIN
     vitals(u, False); ctl.vinReader.clock.t += 90
@@ -92,7 +92,7 @@ def test_the_same_car_replugged_is_named_a_poll_later(requests_mock):           
     ctl.vinReader.clock.t += 30; vitals(u, True)
     assert u.vehicleKey == VIN and len(liveCalls(requests_mock)) == 3
 
-def test_owner_412_latches_and_fleet_is_asked_next(requests_mock):                    # I4
+def test_owner_412_latches_and_fleet_is_asked_next(requests_mock):
     api, reg, ctl, u = setup(requests_mock); api.storeToken(fleet_token()); reg.getOrCreate(VIN, "t")
     requests_mock.get(re.compile(r"https://owner-api.*/live_status$"), status_code=412, json={})
     vitals(u, True); assert u.vehicleKey == "anon:" + u.ID
@@ -102,12 +102,12 @@ def test_owner_412_latches_and_fleet_is_asked_next(requests_mock):              
     hosts = [r.url.split("/")[2] for r in liveCalls(requests_mock)]
     assert hosts.count("owner-api.teslamotors.com") == 1 and onlyFreeCalls(requests_mock)
 
-def test_owner_404_from_live_status_latches(requests_mock):                           # I4
+def test_owner_404_from_live_status_latches(requests_mock):
     api, reg, ctl, u = setup(requests_mock)
     requests_mock.get(re.compile(r".*/energy_sites/7/live_status$"), status_code=404, json={})
     assert api.wallConnectorVins(api.ownerSlot) is None and not api.wallConnectorVinsReady(api.ownerSlot)
 
-def test_fleet_404_does_not_latch_and_only_403_reports_a_scope(requests_mock):       # I4, M3
+def test_fleet_404_does_not_latch_and_only_403_reports_a_scope(requests_mock):
     api, reg, ctl, u = setup(requests_mock); api.ownerSlot.clear(); api.storeToken(fleet_token())
     requests_mock.get(re.compile(r".*/energy_sites/7/live_status$"), status_code=404, json={})
     with patch.object(api.fleetSlot, "reportScopeRefused") as scope:
@@ -122,7 +122,7 @@ def test_fleet_404_does_not_latch_and_only_403_reports_a_scope(requests_mock):  
         api.wallConnectorVins(api.fleetSlot)
     scope.assert_called_once_with("energy", refused=True)
 
-def test_polling_slows_after_ten_unanswered_polls(requests_mock):                     # M1
+def test_polling_slows_after_ten_unanswered_polls(requests_mock):
     api, reg, ctl, u = setup(requests_mock, din="other--din"); u.device_cfg["din"] = DIN
     vitals(u, True)
     for _ in range(12): ctl.vinReader.clock.t += 60; vitals(u, True)
@@ -154,7 +154,7 @@ def test_rate_limit_is_respected(requests_mock):
     assert len(liveCalls(requests_mock)) <= 2
 
 
-# Beyond the brief
+# Spacing, slot choice, products and DINs
 
 def onlyFreeCalls(requests_mock):
     # Every request is products or live_status: never a vehicle endpoint,
@@ -162,7 +162,7 @@ def onlyFreeCalls(requests_mock):
     return all(re.search(r"/api/1/products$|/energy_sites/\d+/live_status$", r.url) and r.method == "GET"
                for r in requests_mock.request_history)
 
-def test_wall_connector_edges_are_spaced_thirty_seconds(requests_mock):     # I7, live_status requests counted
+def test_wall_connector_edges_are_spaced_thirty_seconds(requests_mock):     # live_status requests counted
     api, reg, ctl, u = setup(requests_mock, din="other--din"); u.device_cfg["din"] = DIN   # never named: it keeps waiting
     vitals(u, True); assert len(liveCalls(requests_mock)) == 1
     for _ in range(5): vitals(u, False); vitals(u, True)                     # a flapping occupied flag
@@ -171,7 +171,7 @@ def test_wall_connector_edges_are_spaced_thirty_seconds(requests_mock):     # I7
     ctl.vinReader.clock.t += 59; vitals(u, True); assert len(liveCalls(requests_mock)) == 2   # then the minute's poll
     assert onlyFreeCalls(requests_mock)
 
-def test_a_vin_arriving_after_the_edge_attaches_the_session(requests_mock):          # carry 4
+def test_a_vin_arriving_after_the_edge_attaches_the_session(requests_mock):
     api, reg, ctl, u = setup(requests_mock)
     requests_mock.get(re.compile(r".*/energy_sites/7/live_status$"), [
         {"json": {"response": {"wall_connectors": [{"din": DIN, "wall_connector_state": 2}]}}},
@@ -183,7 +183,7 @@ def test_a_vin_arriving_after_the_edge_attaches_the_session(requests_mock):     
     assert u.vehicleKey == VIN and reg.get("anon:" + u.ID) is None and len(liveCalls(requests_mock)) == 3
     assert onlyFreeCalls(requests_mock)
 
-def test_a_late_vin_for_a_known_car_attaches_at_once(requests_mock):                # carry 4
+def test_a_late_vin_for_a_known_car_attaches_at_once(requests_mock):
     api, reg, ctl, u = setup(requests_mock); reg.getOrCreate(VIN, "TeslaMateVehicle")
     requests_mock.get(re.compile(r".*/energy_sites/7/live_status$"), [
         {"json": {"response": {"wall_connectors": [{"din": DIN}]}}}, {"json": live()}])
@@ -194,7 +194,7 @@ def test_disconnect_clears_the_cloud_vin_and_the_next_car_queries_again(requests
     api, reg, ctl, u = setup(requests_mock); reg.getOrCreate(VIN, "TeslaMateVehicle")
     vitals(u, True); assert u.cloudVin == VIN
     vitals(u, False); assert u.cloudVin is None and u.vehicleKey is None
-    ctl.vinReader.clock.t += 30; vitals(u, True); assert len(liveCalls(requests_mock)) == 2 and u.vehicleKey == "anon:" + u.ID   # I2: the departed VIN waits a poll
+    ctl.vinReader.clock.t += 30; vitals(u, True); assert len(liveCalls(requests_mock)) == 2 and u.vehicleKey == "anon:" + u.ID   # the departed VIN waits a poll
     ctl.vinReader.clock.t += 60; vitals(u, True); assert u.vehicleKey == VIN
 
 def test_owner_refusal_falls_to_fleet_on_the_next_poll(requests_mock):
@@ -215,7 +215,7 @@ def test_fleet_waits_while_the_owner_slot_can_read_energy(requests_mock):
     assert owner.ready(None, C.READ_WALL_CONNECTOR_VINS) and not fleet.ready(None, C.READ_WALL_CONNECTOR_VINS)
     assert owner.declarations()[C.READ_WALL_CONNECTOR_VINS] == fleet.declarations()[C.READ_WALL_CONNECTOR_VINS] == C.CLOUD_FREE
 
-def test_ready_without_a_vehicle_is_only_relaxed_for_wall_connector_vins(requests_mock):   # carry 1
+def test_ready_without_a_vehicle_is_only_relaxed_for_wall_connector_vins(requests_mock):
     api, reg, ctl, u = setup(requests_mock); api.storeToken(fleet_token())
     api.ownerSlot.clear()
     owner, fleet = api.providers()[:2]
@@ -299,7 +299,7 @@ def test_the_reader_never_breaks_the_vitals_loop():
     m, ctl, p = make_gen3(); (u,) = ctl.devices()                             # master.providerOrder is a bare Mock
     assert vitals(u, True) is True and u.vehicleKey == "anon:" + u.ID
 
-def test_a_retried_rising_edge_leaves_no_orphan_anonymous_vehicle():                  # carry 2 (Task 4 N1)
+def test_a_retried_rising_edge_leaves_no_orphan_anonymous_vehicle():
     m, ctl, p = make_gen3(); (u,) = ctl.devices(); reg = m.vehicleRegistry
     car = reg.getOrCreate(VIN1, "TeslaMateVehicle"); car.observe("pluggedIn", True, "TeslaMateVehicle")
     real = car.observe; failed = []
@@ -327,7 +327,7 @@ def test_query_asks_the_first_candidate_directly():
 def versionResp(body):
     resp = MagicMock(); resp.__enter__.return_value.read.return_value = body; return resp
 
-def test_a_failing_version_fetch_backs_off_for_ten_minutes():                         # I3
+def test_a_failing_version_fetch_backs_off_for_ten_minutes():
     m, ctl, p = make_gen3(); (u,) = ctl.devices()
     with patch("TWCManager.EVSEInstance.Gen3TWC.time.monotonic", return_value=5000.0), \
          patch("urllib.request.urlopen", side_effect=OSError("down")) as get:
@@ -338,7 +338,7 @@ def test_a_failing_version_fetch_backs_off_for_ten_minutes():                   
         assert u.refreshVersion() is True
     assert get.call_count == 1 and u.din == "P--S"
 
-def test_a_404_version_is_final():                                                    # I3
+def test_a_404_version_is_final():
     import urllib.error
     m, ctl, p = make_gen3(); (u,) = ctl.devices()
     err = urllib.error.HTTPError("http://10.0.0.1/api/1/version", 404, "Not Found", {}, None)
@@ -348,7 +348,7 @@ def test_a_404_version_is_final():                                              
 
 
 def test_a_failed_query_never_logs_its_text(caplog):
-    # 12b parked: exc_info could carry a token
+    # exc_info could carry a token
     from tests.unit.gen3_helpers import Clock
 
     token = fleet_token(jti="leak")

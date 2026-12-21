@@ -2,15 +2,10 @@
 wake): the pre-wake hold, the wake_up, and noticing the car come online
 during the post-wake hold.
 
-Live (2026-10-14): wake_up replied 'offline', the car came online about 2
-minutes later and stayed up ~12 minutes, but the legacy car_api_available
-returned False for the whole 30-minute post-wake hold without looking, so the
-car went back to sleep and was woken again every 30 minutes (#699).
-
-These tests were written against car_api_available in #699 and ported when
-the reconciler's wake path replaced it. Differences from #699's window:
-the free state check is cached 120 s (not polled every 60 s), and it keeps
-answering for the whole 30-minute hold, not only its first 10 minutes.
+A car can answer wake_up with 'offline', come online about 2 minutes later
+and stay up ~12 minutes. The post-wake hold must notice that, or the car goes
+back to sleep and is woken again 30 minutes later. The free state check is
+cached 120 s and keeps answering for the whole 30-minute hold.
 """
 
 import re

@@ -84,7 +84,7 @@ def test_anonymous_plug_session_begins_at_a_charge_and_ends_at_the_unplug(master
     assert master.vehicleRegistry.get("anon:8244") is None
 
 
-# Fix round 1: confirmation retries, per-TWC dedupe, delayed-queue ties.
+# Confirmation retries, per-TWC dedupe, delayed-queue ties.
 import time
 from datetime import datetime
 from unittest.mock import patch
@@ -221,7 +221,7 @@ def test_a_confirmed_vin_learns_home_from_the_cars_fresh_fix_without_io(master):
     master.queue_background_task.assert_any_call({"cmd": "saveSettings"})
 
 
-def test_delayed_task_list_is_only_touched_under_the_tasks_lock(queued):  # M2
+def test_delayed_task_list_is_only_touched_under_the_tasks_lock(queued):
     # The serial thread inserts (VIN confirmation reads) while the
     # background thread pops.
     lock = queued.backgroundTasksLock = threading.Lock()
@@ -248,7 +248,7 @@ def test_delayed_task_list_is_only_touched_under_the_tasks_lock(queued):  # M2
     assert not lock.locked() and len(queued.backgroundTasksDelayed) == 0
 
 
-def test_deleting_a_twc_ends_its_plug_session(master):  # M6
+def test_deleting_a_twc_ends_its_plug_session(master):
     from types import SimpleNamespace
 
     twcid = b"\x82\x44"

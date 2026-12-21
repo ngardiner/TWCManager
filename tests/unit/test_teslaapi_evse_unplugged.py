@@ -2,12 +2,10 @@
 A vehicle endpoint must not raise when the Fleet API reports a car as unplugged.
 
 Tesla returns null for charger_voltage and charger_actual_current while the
-car is unplugged, and TeslaAPI records them as None. When a car left its TWC
-with a last charging_state of "Stopped", the distributor still listed it and
-asked for maxPower. In 1.4.0 currentVoltage compared None < 90, and the
-TypeError aborted every main-loop pass before the TWC heartbeat was sent
-(#713). These cases now run against VehicleEndpoint, which replaced
-TeslaAPIEVSE.
+car is unplugged, and TeslaAPI records them as None. A car that left its TWC
+with a last charging_state of "Stopped" can still be listed by the
+distributor, which asks it for maxPower. A TypeError there would abort every
+main-loop pass before the TWC heartbeat is sent.
 """
 
 import pytest

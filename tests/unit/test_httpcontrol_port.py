@@ -1,4 +1,4 @@
-"""HTTPControl moves to the next port when its port is in use (#479)."""
+"""HTTPControl moves to the next port when its port is in use."""
 
 import errno
 from unittest.mock import Mock, patch

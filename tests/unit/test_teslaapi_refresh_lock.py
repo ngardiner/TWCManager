@@ -1,6 +1,6 @@
 """
 Tesla refresh tokens are single-use, so two threads must never spend the same
-one (#690). A refresh that waited for another thread's refresh of the slot
+one. A refresh that waited for another thread's refresh of the slot
 uses its result instead of sending the spent token again.
 """
 

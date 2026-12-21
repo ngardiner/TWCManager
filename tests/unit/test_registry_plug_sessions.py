@@ -33,7 +33,7 @@ def test_known_vin_confirms_at_once():
     assert r.observeTwcVin("8244", VIN) == "confirmed"
 
 
-def test_misheard_vin_creates_nothing_and_is_bounded():  # Review Focus 1
+def test_misheard_vin_creates_nothing_and_is_bounded():
     r = VehicleRegistry({})
     r.beginPlugSession("8244")
     assert r.observeTwcVin("8244", VIN) == "pending"

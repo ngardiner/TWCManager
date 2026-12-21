@@ -558,7 +558,7 @@ class TestSubtractChargerLoadGetMaxAmps:
 class TestChargeStartStopCancelRules:
     """startCarsCharging / stopCarsCharging / cancelStopCarsCharging write
     desired state for the cars they name; cancelStopCarsCharging drops only
-    a stop not yet delivered (#667)."""
+    a stop not yet delivered."""
 
     V1, V2 = "5YJ3E1EA1KF000001", "5YJ3E1EA1KF000002"
 

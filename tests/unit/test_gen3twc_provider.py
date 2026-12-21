@@ -8,14 +8,14 @@ from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
 from tests.unit.gen3_helpers import Clock, IP1, IP2, VIN1, VIN2, headroom, make, vitals
 
 
-def test_properties_never_fetch_and_a_stale_cache_queues_one_background_task():   # G5
+def test_properties_never_fetch_and_a_stale_cache_queues_one_background_task():
     m, ctl, p = make(); (u,) = ctl.devices()
     with patch("urllib.request.urlopen", side_effect=AssertionError("no HTTP on the caller's thread")):
         assert ctl.allEVSEs == [] and u.isReachable is False and u.occupied is None and u.wantsToCharge is False
     m.queue_background_task.assert_called_once_with({"cmd": "gen3Vitals"})
     assert vitals(u, True, 12.0) is True and ctl.allEVSEs == [u] and u.currentAmps == 12.0 and u.isLocal
 
-def test_connect_begins_an_anonymous_session_and_disconnect_ends_it():            # G3
+def test_connect_begins_an_anonymous_session_and_disconnect_ends_it():
     m, ctl, p = make(); (u,) = ctl.devices(); reg = m.vehicleRegistry
     vitals(u, True, 6.0); anon = reg.get("anon:" + u.ID)
     assert anon is not None and u.vehicleKey == anon.key and u.occupied is True
@@ -23,7 +23,7 @@ def test_connect_begins_an_anonymous_session_and_disconnect_ends_it():          
     vitals(u, False)
     assert reg.get("anon:" + u.ID) is None and u.vehicleKey is None and u.occupied is False
 
-def test_single_candidate_car_is_correlated():                                     # G3
+def test_single_candidate_car_is_correlated():
     m, ctl, p = make(); (u,) = ctl.devices(); reg = m.vehicleRegistry
     car = reg.getOrCreate(VIN1, "TeslaMateVehicle"); car.observe("pluggedIn", True, "TeslaMateVehicle")
     other = reg.getOrCreate(VIN2, "TeslaMateVehicle"); other.observe("pluggedIn", False, "TeslaMateVehicle")
@@ -31,7 +31,7 @@ def test_single_candidate_car_is_correlated():                                  
     assert u.vehicleKey == VIN1 and reg.get("anon:" + u.ID) is None and car.value("twcVin") == u.ID
     assert p.ready(car, C.SET_AMPS) and p.ampsRange(car) == (6, 48) and not p.ready(other, C.SET_AMPS)
 
-def test_two_candidate_cars_stay_anonymous():                                      # G3
+def test_two_candidate_cars_stay_anonymous():
     m, ctl, p = make(); (u,) = ctl.devices(); reg = m.vehicleRegistry
     for vin in (VIN1, VIN2): reg.getOrCreate(vin, "t").observe("pluggedIn", True, "TeslaMateVehicle")
     vitals(u, True)
@@ -44,23 +44,23 @@ def test_old_plug_evidence_or_a_car_already_on_a_twc_is_not_a_candidate():
     vitals(u, False); car.observe("pluggedIn", True, "TeslaMateVehicle"); car.observe("twcVin", "8244", "TWC")
     vitals(u, True); assert u.vehicleKey == "anon:" + u.ID
 
-def test_capabilities_and_normal_tier_stop():                                       # G2, G4
+def test_capabilities_and_normal_tier_stop():
     m, ctl, p = make()
     assert (p.name, p.rank, p.local) == ("Gen3TWC", 1, True)
     assert p.cost(C.STOP_CHARGING) == C.LOCAL and p.cost(C.SET_AMPS) == C.LOCAL
 
-def test_single_unit_headroom_equals_its_target_as_today():                        # G2
+def test_single_unit_headroom_equals_its_target_as_today():
     m, ctl, p = make(); (u,) = ctl.devices()
     u.setTargetPower(4800); ctl.setHouseWatts.assert_called_with(watts=11520 - 4800, phases=1, voltage=240)
     u.setTargetPower(2400); ctl.setHouseWatts.assert_called_with(watts=11520 - 2400, phases=1, voltage=240)
     u.setTargetPower(0);    ctl.setHouseWatts.assert_called_with(watts=11520, phases=1, voltage=240)
 
-def test_two_unconstrained_units_share_the_mean():                                  # G2
+def test_two_unconstrained_units_share_the_mean():
     m, ctl, p = make((IP1, IP2)); a, b = ctl.devices(); vitals(a, True); vitals(b, True)
     a.setTargetPower(4800); b.setTargetPower(2400)                             # 20 A + 10 A over two units: h = 15 A
     assert headroom(ctl) == 15 and ctl.setHouseWatts.call_args.kwargs == {"watts": (48 - 15) * 240, "phases": 1, "voltage": 240}
 
-def test_car_limited_unit_raises_h_so_the_net_matches_and_small_changes_are_damped():   # G2
+def test_car_limited_unit_raises_h_so_the_net_matches_and_small_changes_are_damped():
     m, ctl, p = make((IP1, IP2)); a, b = ctl.devices(); vitals(a, True); vitals(b, True)
     a.setTargetPower(4800); b.setTargetPower(2400); n = ctl.setHouseWatts.call_count
     vitals(b, True, amps=3.0)                                                  # b is full and draws 3 A: a may take 27 A
@@ -68,7 +68,7 @@ def test_car_limited_unit_raises_h_so_the_net_matches_and_small_changes_are_damp
     vitals(b, True, amps=3.4)                                                  # within DAMP_AMPS: no republish
     assert ctl.setHouseWatts.call_count == n + 1
 
-def test_zero_target_beside_a_charging_sibling_declares_no_individual_stop():       # G2
+def test_zero_target_beside_a_charging_sibling_declares_no_individual_stop():
     m, ctl, p = make((IP1, IP2)); a, b = ctl.devices(); vitals(a, True); vitals(b, True); reg = m.vehicleRegistry
     a.setTargetPower(4800); b.setTargetPower(0)                                # h covers a's 20 A only; b may still draw up to h
     assert headroom(ctl) == 20 and ctl.setHouseWatts.call_args.kwargs["watts"] == (48 - 20) * 240
@@ -86,7 +86,7 @@ def test_gen3_commands_return_outcomes():
     for call in (p.stopCharging, p.startCharging):
         assert call("anon:nobody") == O.Outcome(O.UNSUPPORTED, "no unit")
 
-def test_amps_range_is_never_none_while_set_amps_is_ready():                       # Task 2 constraint
+def test_amps_range_is_never_none_while_set_amps_is_ready():
     m, ctl, p = make((IP1, IP2)); a, b = ctl.devices(); reg = m.vehicleRegistry
     assert p.ampsRange(None) is None and not p.ready(None, C.SET_AMPS)
     vitals(a, True); vitals(b, False)
@@ -122,7 +122,7 @@ def test_an_unplugged_occupant_is_not_a_candidate_for_the_next_car():
     assert u.vehicleKey == "anon:" + u.ID and car.value("twcVin") is None
 
 
-# Fix round 1
+# Units built from the devices setting
 
 def makeDevices(devices, voltage=240):
     m = Mock(); m.vehicleRegistry = VehicleRegistry({}, clock=Clock())
@@ -131,7 +131,7 @@ def makeDevices(devices, voltage=240):
         ctl = Gen3TWCs(m)
     ctl.setHouseWatts = Mock(); return m, ctl, Gen3TWCProvider(ctl, m)
 
-def test_three_phase_unit_matches_today_for_a_target_and_a_stop():                  # C1
+def test_three_phase_unit_matches_today_for_a_target_and_a_stop():
     m, ctl, p = makeDevices([{"ip": IP1, "fuseAmps": 16, "phases": 3}], voltage=230); (u,) = ctl.devices()
     fuseWatts = 16 * 230 * 3
     u.setTargetPower(6900)                                                     # 10 A per phase
@@ -139,37 +139,37 @@ def test_three_phase_unit_matches_today_for_a_target_and_a_stop():              
     ctl.setHouseWatts.assert_called_with(watts=fuseWatts - 6900, phases=3, voltage=230)
     u.setTargetPower(0); ctl.setHouseWatts.assert_called_with(watts=fuseWatts, phases=3, voltage=230)
 
-def test_one_ramping_car_keeps_its_target_headroom():                               # C2
+def test_one_ramping_car_keeps_its_target_headroom():
     m, ctl, p = make(); (u,) = ctl.devices(); vitals(u, True)
     u.setTargetPower(4800); vitals(u, True, amps=5.0)                          # ramping under a 20 A target
     assert headroom(ctl) == 20 and ctl.setHouseWatts.call_args.kwargs["watts"] == 11520 - 4800
 
-def test_two_ramping_cars_share_the_mean():                                          # C2
+def test_two_ramping_cars_share_the_mean():
     m, ctl, p = make((IP1, IP2)); a, b = ctl.devices(); vitals(a, True); vitals(b, True)
     a.setTargetPower(4800); b.setTargetPower(2400)
     vitals(a, True, amps=5.0); vitals(b, True, amps=4.0)
     assert headroom(ctl) == 15 and ctl.setHouseWatts.call_args.kwargs["watts"] == (48 - 15) * 240
 
-def test_units_with_different_fuses_match_the_net():                                 # M4
+def test_units_with_different_fuses_match_the_net():
     m, ctl, p = makeDevices([{"ip": IP1, "fuseAmps": 48, "phases": 1}, {"ip": IP2, "fuseAmps": 32, "phases": 1}])
     a, b = ctl.devices(); a.setTargetPower(7200); b.setTargetPower(7200)      # 30 A each
     load = ctl.setHouseWatts.call_args.kwargs["watts"] / 240
     assert (48 - load) + (32 - load) == 60 and 32 - load >= Gen3TWCs.MIN_AMPS
 
-def test_refresh_skips_fresh_units():                                                # M1
+def test_refresh_skips_fresh_units():
     m, ctl, p = make((IP1, IP2)); a, b = ctl.devices(); vitals(a, True)
     with patch.object(type(a), "refreshVitals", autospec=True, return_value=True) as r:
         ctl.refreshVitals()
     assert [c.args[0] for c in r.call_args_list] == [b]
 
-def test_a_failed_registry_update_retries_the_plug_edge():                           # M8
+def test_a_failed_registry_update_retries_the_plug_edge():
     m, ctl, p = make(); (u,) = ctl.devices(); reg = m.vehicleRegistry
     with patch.object(reg, "beginPlugSession", side_effect=RuntimeError("boom")):
         vitals(u, True)
     assert reg.get("anon:" + u.ID) is None
     vitals(u, True); assert u.vehicleKey == "anon:" + u.ID
 
-def test_gen3_single_car_plugged_within_120_s_is_still_guessed_without_home_or_ble():   # F12
+def test_gen3_single_car_plugged_within_120_s_is_still_guessed_without_home_or_ble():
     c = Clock(); m, ctl, p = make(clock=c); (u,) = ctl.devices(); reg = m.vehicleRegistry
     car = reg.getOrCreate(VIN1, "t"); car.observe("pluggedIn", True, "TeslaMateVehicle"); reg.getOrCreate(VIN2, "t")   # no home, no BLE, no fix
     c.t += 120; vitals(u, True)

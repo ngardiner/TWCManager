@@ -53,7 +53,7 @@ def test_mode_3_stop_is_sent_by_the_serial_loop_not_the_caller():
     assert [c.args[0][:2] for c in iface.send.call_args_list] == [b"\xfb\xe0"] and len(m._outbox) == 1
     assert m.flushRS485() == 1 and iface.send.call_args.args[0][:2] == b"\xfc\xb2" and not m._outbox
 
-# --- Fix round 1 ---
+# --- BLE logging and key refusals ---
 import logging
 from TWCManager.Vehicle import TeslaBLE as bleModule
 
