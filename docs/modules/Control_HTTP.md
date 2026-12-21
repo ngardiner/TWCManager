@@ -72,7 +72,6 @@ The following API endpoints exist:
 | sendDebugCommand         | POST | Sends a debug command to the TWCs (used by the Debug page) |
 | [sendStartCommand](control_HTTP_API/sendStartCommand.md) | POST | Sends the Start command to all Slave TWCs    |
 | sendTeslaAPICommand      | POST | Sends a vehicle command through the command order, for the car named by `vehicleVIN` (used by the Debug page) |
-| setConsumptionOffset     | POST | Sets the green energy offset in amps (`offset`)    |
 | setLatLon                | POST | Sets the home location (`lat`, `lon`)              |
 | setPolicy                | POST | Selects a policy by name (`policy`)                |
 | [setSetting](control_HTTP_API/setSetting.md)             | POST | Set settings directly via API |

@@ -17,7 +17,6 @@ ROWS = [
         for endpoint in (
             "/chargeNow",
             "/setLatLon",
-            "/setConsumptionOffset",
             "/addConsumptionOffset",
             "/deleteConsumptionOffset",
             "/setPolicy",
@@ -50,13 +49,6 @@ ROWS = [
     ("/setLatLon", None, {"lat": 0, "lon": -180.0001}, 400),
     ("/setLatLon", None, {"lat": 90, "lon": 180}, 204),
     ("/setLatLon", None, {"lat": "-90", "lon": "-180"}, 204),
-    # setConsumptionOffset: "offset" is required and must be a number
-    ("/setConsumptionOffset", None, {}, 400),
-    ("/setConsumptionOffset", None, {"offset": None}, 400),
-    ("/setConsumptionOffset", None, {"offset": "abc"}, 400),
-    ("/setConsumptionOffset", None, {"offset": [1]}, 400),
-    ("/setConsumptionOffset", None, {"offset": 0}, 204),
-    ("/setConsumptionOffset", None, {"offset": "0"}, 204),
     # addConsumptionOffset: a safe name under 32 characters, a non-zero
     # value, and a unit of A or W
     (
