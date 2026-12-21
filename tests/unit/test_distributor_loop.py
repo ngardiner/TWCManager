@@ -137,6 +137,19 @@ def test_a_budget_that_fits_only_one_minimum_admits_one():
     assert amps(g) == [6, 6]
 
 
+def test_minimums_held_past_a_budget_leave_the_car_beside_them_served():
+    # Two drawing Gen3 units on a circuit that fits one minimum: the second
+    # is held at its minimum past the budget. The car-side point draws
+    # nothing from that budget, so it shares the rest
+    class Gen3:
+        maxPower = 10 * V
+
+    g = [Point("g%d" % i, 6, 48, controllers=["Gen3TWCs"]) for i in range(2)]
+    car = Point("v", 5, 32, controllers=["VehicleEndpoints"])
+    _master(g + [car], 60, Gen3())
+    assert amps(g + [car]) == [6, 6, 32]
+
+
 def test_a_car_side_arrival_never_evicts_a_drawing_gen2_car(monkeypatch):
     # A Gen2 car drawing (6 A minimum), a car-side arrival that would
     # charge (5 A), later in point order and earlier: at 11 A both fit,
