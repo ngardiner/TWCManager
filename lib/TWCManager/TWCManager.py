@@ -874,7 +874,7 @@ signal.signal(signal.SIGTERM, sigterm_to_keyboard_interrupt)
 logger.info("Starting main event loop...")
 logger.info("=" * 70)
 
-timeLastLoopTop = time.time()
+timeLastLoopTop = time.monotonic()
 while True:
     try:
         # In this area, we always send a linkready message when we first start.
@@ -889,11 +889,11 @@ while True:
         # less power used and less waste heat.
         time.sleep(0.025)
 
-        now = time.time()
-
         # Diagnostic: the serial link must be serviced several times a second.
         # Anything holding this thread for over a second risks losing sync
-        # with the slave TWCs.
+        # with the slave TWCs. Monotonic, because a correction to the wall
+        # clock looks like a stall.
+        now = time.monotonic()
         if now - timeLastLoopTop > 1.0:
             logger.warning("Main loop stalled for %.1fs", now - timeLastLoopTop)
         timeLastLoopTop = now
@@ -1911,7 +1911,7 @@ while True:
             logger.info("Exiting after background tasks complete...")
             break
         # The 5 s sleep was deliberate; don't report it as a main loop stall.
-        timeLastLoopTop = time.time()
+        timeLastLoopTop = time.monotonic()
 
 # Stop policy evaluation and the control tick first (the tick joins), so
 # neither queues new work while we drain.
