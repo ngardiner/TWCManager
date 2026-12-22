@@ -273,7 +273,9 @@ jobs:
         with:
           node-version: '22'
 
-      # Node's built-in runner; the tests need no npm packages
+      - name: Install test packages
+        run: npm ci --prefix tests/js
+
       - name: Run JavaScript tests
         run: node --test "tests/js/*.test.js"
 

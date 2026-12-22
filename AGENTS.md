@@ -17,7 +17,7 @@ Set up once: `make venv-build`, then `source .venv/bin/activate`. Run everything
 | Source rules | `python contrib/lint_rules.py` |
 | Unit tests (about 30 s) | `pytest tests/unit -n auto` |
 | One test | `pytest tests/unit/test_policy.py -k NAME` |
-| JavaScript tests (Node 22, no npm) | `node --test "tests/js/*.test.js"` |
+| JavaScript tests (Node 22; `npm ci --prefix tests/js` once) | `node --test "tests/js/*.test.js"` |
 | Release notes | `python contrib/release_notes.py check --base REMOTE/main` |
 
 `REMOTE` is your remote for `ngardiner/TWCManager`.

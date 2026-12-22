@@ -6,7 +6,7 @@ Follow the skill `writing-tests` before you write or change a test.
 
 - `unit/`: the main suite. It uses no network and no hardware. Run `pytest tests/unit -n auto`.
 - `integration/`: HTTP requests to a running TWCManager on port 8088, with the Dummy interface and MariaDB. CI starts it from `etc/twcmanager/.testconfig.json`.
-- `js/`: the browser code in `lib/TWCManager/Control/static/js/`. Run `node --test "tests/js/*.test.js"`.
+- `js/`: the browser code in `lib/TWCManager/Control/static/js/`. Run `npm ci --prefix tests/js` once, then `node --test "tests/js/*.test.js"`. `live_dom.test.js` runs the page scripts in jsdom.
 - `API/`, `EMS/`: scripts that `tests/Makefile` runs against a live TWCManager and an MQTT broker. pytest does not collect them.
 - `scenarios/`: JSON scenarios for `run_scenario` in `tests/scenario_runner.py`. They need a running TWCManager.
 

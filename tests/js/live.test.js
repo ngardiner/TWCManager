@@ -1,6 +1,5 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
 const L = require("../../lib/TWCManager/Control/static/js/live.js");
 
 test("lookup by key, id, index and relative path", () => {
@@ -68,13 +67,6 @@ test("callFormat: no name, unknown name and throwing formatter", () => {
     console.warn = warn;
     console.error = error;
   }
-});
-
-// Values from the API reach the page as text only: with no DOM here, this
-// is the check that none is parsed as markup
-test("live.js never assigns innerHTML", () => {
-  const src = fs.readFileSync(require.resolve("../../lib/TWCManager/Control/static/js/live.js"), "utf8");
-  assert.doesNotMatch(src, /innerHTML|insertAdjacentHTML|document\.write/);
 });
 
 function captureErrors(fn) {
