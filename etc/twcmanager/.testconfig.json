@@ -367,7 +367,7 @@
          "Sentry": {
            "enabled": true,
            # The DSN can be found in Sentry under SDK Setup of a project
-           "DSN": "https://927ad4bf33b6470783daa7084b772da9@o564456.ingest.sentry.io/5705201"
+           "DSN": ""
         },
         "CSV": {
             "enabled": true,
