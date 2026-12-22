@@ -71,12 +71,16 @@ class HASSStatus:
     def background_task_thread(self):
         while True:
             time.sleep(self.msgRateInSeconds)
-            self.backgroundTasksLock.acquire()
-            for msgKey in self.msgQueue:
-                msg = self.msgQueue[msgKey]
-                if msg.elapsingTime < time.time():
-                    self.sendingStatusToHASS(msg)
-            self.backgroundTasksLock.release()
+            self.sendDueMessages()
+
+    def sendDueMessages(self):
+        # The main loop and the control pass wait for this lock in setStatus,
+        # so it is never held during a request to HomeAssistant.
+        with self.backgroundTasksLock:
+            now = time.time()
+            due = [msg for msg in self.msgQueue.values() if msg.elapsingTime < now]
+        for msg in due:
+            self.sendingStatusToHASS(msg)
 
     def getSensorName(self, twcid, key_underscore):
         return "sensor.twcmanager_" + str(self.getTwident(twcid)) + "_" + key_underscore
@@ -157,10 +161,9 @@ class HASSStatus:
                     timeout=self.timeout,
                     headers=headers,
                 )
-            # Setting elapsing time to now + resendRateInSeconds
-            self.msgQueue[msg.sensor].elapsingTime = (
-                time.time() + self.resendRateInSeconds
-            )
+            # Setting elapsing time to now + resendRateInSeconds. Only for this
+            # message: a newer value may have taken its place in the queue.
+            msg.elapsingTime = time.time() + self.resendRateInSeconds
         except self.requests.exceptions.ConnectionError as e:
             logger.log(
                 logging.INFO4,
@@ -187,7 +190,7 @@ class HASSStatus:
 
     def settingRetryRate(self, msg):
         # Setting elapsing time to now + retryRateInSeconds
-        self.msgQueue[msg.sensor].elapsingTime = time.time() + self.retryRateInSeconds
+        msg.elapsingTime = time.time() + self.retryRateInSeconds
 
 
 class HASSMessage:
