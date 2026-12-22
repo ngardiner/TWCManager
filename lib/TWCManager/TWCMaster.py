@@ -142,7 +142,6 @@ class TWCMaster:
     nextHistorySnap = 0
     # The current five-minute bucket's charger watts: (sum, samples)
     historyBucket = (0.0, 0)
-    overrideMasterHeartbeatData = b""
     protocolVersion = 2
     releasedModules = []
     settings = dict(DEFAULT_SETTINGS)
@@ -1215,9 +1214,6 @@ class TWCMaster:
         latlon[0] = float(self.settings.get("homeLat", 10000))
         latlon[1] = float(self.settings.get("homeLon", 10000))
         return latlon
-
-    def getMasterHeartbeatOverride(self):
-        return self.overrideMasterHeartbeatData
 
     def getMaxAmpsForTargetGridUsage(self, targetA=0):
         # Calculate our current generation and consumption in amps
