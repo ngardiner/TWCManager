@@ -183,12 +183,6 @@ class SolarLog:
                 tmpValue = tmpValue + float(jsonResponse["782"][str(inverterIndex)])
             self.excludeConsumedW = tmpValue
 
-    def setCacheTime(self, cacheTime):
-        self.cacheTime = cacheTime
-
-    def setTimeout(self, timeout):
-        self.timeout = timeout
-
     def update(self):
         # Update function - determine if an update is required
 

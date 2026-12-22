@@ -133,12 +133,6 @@ class SmartPi:
         else:
             logger.log(logging.INFO4, "No JSON response from SmartPi API")
 
-    def setCacheTime(self, cacheTime):
-        self.cacheTime = cacheTime
-
-    def setTimeout(self, timeout):
-        self.timeout = timeout
-
     def update(self):
         # Update function - determine if an update is required
 
