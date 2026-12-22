@@ -667,16 +667,10 @@ msg = bytearray()
 msgLen = 0
 
 numInitMsgsToSend = 10
-msgRxCount = 0
 
 idxSlaveToSendNextHeartbeat = 0
 timeLastkWhDelivered = time.time()
 timeLastkWhSaved = time.time()
-timeLastHeartbeatDebugOutput = 0
-
-webMsgPacked = ""
-webMsgMaxSize = 300
-webMsgResult = 0
 
 timeTo0Aafter06 = 0
 timeToRaise2A = 0
@@ -1108,8 +1102,6 @@ while True:
             # Set msgLen = 0 at start so we don't have to do it on errors below.
             # len($msg) now contains the unescaped message length.
             msgLen = 0
-
-            msgRxCount += 1
 
             # When the sendTWCMsg web command is used to send a message to the
             # TWC, it sets lastTWCResponseMsg = b''.  When we see that here,
