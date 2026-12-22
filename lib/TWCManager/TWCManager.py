@@ -124,13 +124,6 @@ modules_available = [
     "Status.MQTTStatus",
 ]
 
-# Enable support for Python Visual Studio Debugger
-if "DEBUG_SECRET" in os.environ:
-    import ptvsd
-
-    ptvsd.enable_attach(os.environ["DEBUG_SECRET"])
-    ptvsd.wait_for_attach()
-
 ##########################
 # Load Configuration File
 config = None
