@@ -13,9 +13,7 @@ class DSMRreader:
     import time
 
     __config = None
-    __configConfig = None
     __configDSMRreader = None
-    __connectionState = 0
     consumedW = 0
     consumedA = 0
     generatedW = 0
@@ -25,7 +23,6 @@ class DSMRreader:
     def __init__(self, master):
         self.master = master
         self.__config = master.config
-        self.__configConfig = master.config.get("config", {})
         self.__configDSMRreader = master.config.get("sources", {}).get("DSMRreader", {})
 
         self.status = self.__configDSMRreader.get("enabled", False)
@@ -69,7 +66,6 @@ class DSMRreader:
                 logger.debug(str(e))
                 return False
 
-            self.__connectionState = 1
             self.__client.loop_start()
 
         else:

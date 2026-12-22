@@ -81,7 +81,6 @@ class Policy:
             "charge_limit": "config.greenEnergyLimit",
         },
     ]
-    lastPolicyCheck = 0
     limitOverride = False
     master = None
     policyCheckInterval = 30
@@ -220,7 +219,6 @@ class Policy:
         with self._evalLock:
             if self._stopping.is_set():
                 return
-            self.lastPolicyCheck = time.time()
             self._evaluate()
 
     def _evaluate(self):

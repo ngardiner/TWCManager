@@ -55,7 +55,6 @@ class TeslaBLE:
     master = None
     _dbus_session_pid = None  # __del__ runs even on a module released in __init__
     pipe = None
-    enabled = True
     pipeName = "/tmp/ble_data"
     pipeOpen = False  # Track pipe state
 

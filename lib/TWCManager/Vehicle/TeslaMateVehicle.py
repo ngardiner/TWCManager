@@ -251,7 +251,6 @@ class TeslaMateVehicle(TelmetryBase):
                 return None
 
             # Parse the key tag header
-            tag_type = decoded_data[0]
             tag_length = decoded_data[1]
 
             if len(decoded_data) < 2 + tag_length + 12 + 16:
@@ -352,7 +351,6 @@ class TeslaMateVehicle(TelmetryBase):
                             # Access token only: a synced token expires at
                             # its own exp, and TeslaMate does the refreshing.
                             if carapi.applySyncedToken(access_token) == "success":
-                                self.lastSync = time.time()
                                 logger.log(
                                     logging.INFO,
                                     "Successfully synced tokens from TeslaMate database",

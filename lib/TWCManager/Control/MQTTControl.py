@@ -13,7 +13,6 @@ class MQTTControl:
     config = None
     configConfig = None
     configMQTT = None
-    connectionState = 0
     master = None
     status = False
     topicPrefix = None
@@ -71,7 +70,6 @@ class MQTTControl:
                     logger.debug(str(e))
                     return
 
-                self.connectionState = 1
                 self.__client.loop_start()
 
             else:

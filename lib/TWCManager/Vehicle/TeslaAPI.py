@@ -156,7 +156,6 @@ class TeslaAPI:
     config = None
     master = None
     errorCount = 0
-    maxLoginRetries = 10
     params = None
     fleetRefreshURL = "https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token"
     session = None

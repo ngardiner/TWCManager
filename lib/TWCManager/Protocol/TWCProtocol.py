@@ -10,18 +10,11 @@ class TWCProtocol:
     # same messages both for the Dummy interface and for the Slave TWCManager mode, we break out
     # parsing of the protocol to this module.
 
-    # The operationMode parameter determines which mode the parser operates in:
-    #   1 = Slave
-    #   2 = Master (not currently implemented)
-
     master = None
     masterTWCID = None
-    operationMode = 0
 
     def __init__(self, master):
         self.master = master
-        self.operationMode = 0
-        classname = self.__class__.__name__
 
     def createMessage(self, packet):
         # We take some steps to be as autonomous as possible. One of these

@@ -142,10 +142,6 @@ class CSVLogging:
         charge_state = getattr(record, "chargestate", "")
         if charge_state == "start":
             # Called when a Charge Session Starts.
-            twcid = "%02X%02X" % (
-                getattr(record, "TWCID")[0],
-                getattr(record, "TWCID")[1],
-            )
 
             # Store the open charging session in memory.
             self.openSessions[getattr(record, "TWCID")] = {
@@ -157,10 +153,6 @@ class CSVLogging:
         elif charge_state == "update":
             # Called when additional information needs to be updated for a
             # charge session
-            twcid = "%02X%02X" % (
-                getattr(record, "TWCID")[0],
-                getattr(record, "TWCID")[1],
-            )
 
             # Update the open charging session in memory.
             if getattr(record, "vehicleVIN", None):
@@ -171,10 +163,6 @@ class CSVLogging:
         elif charge_state == "stop":
             # Called when a Charge Session Ends.
             # Write the charge session data to CSV
-            twcid = "%02X%02X" % (
-                getattr(record, "TWCID")[0],
-                getattr(record, "TWCID")[1],
-            )
 
             # Update the open charging session in memory.
             self.openSessions[getattr(record, "TWCID")]["endTime"] = getattr(

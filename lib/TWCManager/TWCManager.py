@@ -220,7 +220,7 @@ def writePIDFile(settingsPath, fallback="/tmp/TWCManager.pid"):
         return None
 
 
-PIDfile = writePIDFile(config["config"]["settingsPath"])
+writePIDFile(config["config"]["settingsPath"])
 
 # All TWCs ship with a random two-byte TWCID. We default to using 0x7777 as our
 # fake TWC ID. There is a 1 in 64535 chance that this ID will match each real
@@ -240,10 +240,6 @@ fakeTWCID = bytearray(b"\x77\x77")
 #
 # Begin functions
 #
-
-
-def hex_str(s: str):
-    return " ".join("{:02X}".format(ord(c)) for c in s)
 
 
 def hex_str(ba: bytearray):

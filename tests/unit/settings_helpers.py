@@ -3,7 +3,6 @@ from unittest.mock import Mock
 
 CONFIG = {
     "config": {
-        "debugOutputToFile": False,
         "subtractChargerLoad": False,
         "treatGenerationAsGridDelivery": False,
         "wiringMaxAmpsAllTWCs": 80,

@@ -17,7 +17,6 @@ LIB = os.path.join(os.path.dirname(__file__), "..", "..", "lib", "TWCManager")
 LAUNCHER = os.path.join(LIB, "TWCManager.py")
 CONFIG = {
     "config": {
-        "debugOutputToFile": False,
         "subtractChargerLoad": False,
         "treatGenerationAsGridDelivery": False,
         "wiringMaxAmpsAllTWCs": 80,

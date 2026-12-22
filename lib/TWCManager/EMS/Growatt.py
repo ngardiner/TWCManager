@@ -31,7 +31,6 @@ class Growatt:
     useBatteryAt = None
     useBatteryTill = None
     batteryMaxOutput = None
-    dischargingTill = None
     useBatteryBefore = None
     now = None
 
