@@ -13,8 +13,6 @@ import pytest
 
 # (module, config section, section contents, expected to be released)
 CASES = [
-    ("DSMR", "DSMR", {"enabled": False}, True),
-    ("DSMR", "DSMR", {"enabled": True, "serialPort": "/dev/ttyUSB0"}, False),
     ("Efergy", "Efergy", {"enabled": False}, True),
     ("Efergy", "Efergy", {"enabled": True, "token": None}, True),
     ("Efergy", "Efergy", {"enabled": True, "token": "abc"}, False),

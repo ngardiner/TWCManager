@@ -73,7 +73,6 @@ EMS Interfaces read solar generation and/or consumption values from an external 
 
 | Platform                      | Status        | Details                 |
 | ----------------------------- | ------------- | ----------------------- |
-| Dutch SmartMeter | In Development | Supports DSMR Serial Protocol |
 | [DSMR-reader](docs/modules/EMS_DSMRreader.md)      | Available | Supports DSM Reader via MQTT |
 | [Efergy](docs/modules/EMS_Efergy.md)            | Available | Supports Efergy Pro Sensors |
 | [Enphase](docs/modules/EMS_Enphase.md)          | Available | Supports Enphase Enlighten API |
