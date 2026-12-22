@@ -362,38 +362,12 @@
           # The path under which the various log files will be stored.
           # Make sure the user which runs the TWCManager process can write to
           # this directory.
-          "path": "/tmp/twcmanager/log",
-          # The mute parameter allows turning specific logging on or off.
-          # In the example below, charge sessions are logged, but not the
-          # regular charger status messages. These are valid under any of the
-          # logging modules
-          # For the debug output, you can mute Log Levels greater than the
-          # value specified here.
-          "mute":{
-              "ChargeSessions": false,
-              "GreenEnergy": false,
-              "SlavePower": false,
-              "SlaveStatus": false,
-              "DebugLogLevelGreaterThan": 1
-          }
+          "path": "/tmp/twcmanager/log"
         },
          "Sentry": {
            "enabled": true,
            # The DSN can be found in Sentry under SDK Setup of a project
-           "DSN": "https://927ad4bf33b6470783daa7084b772da9@o564456.ingest.sentry.io/5705201",
-          # The mute parameter allows turning specific logging on or off.
-          # In the example below, charge sessions are logged, but not the
-          # regular charger status messages. These are valid under any of the
-          # logging modules
-          # For the debug output, you can mute Log Levels greater than the
-          # value specified here.
-          "mute":{
-              "ChargeSessions": false,
-              "GreenEnergy": false,
-              "SlavePower": false,
-              "SlaveStatus": false,
-              "DebugLogLevelGreaterThan": 1
-          }
+           "DSN": "https://927ad4bf33b6470783daa7084b772da9@o564456.ingest.sentry.io/5705201"
         },
         "CSV": {
             "enabled": true,
@@ -403,12 +377,11 @@
             "path": "/tmp/twcmanager/csv",
             # The mute parameter allows turning specific logging on or off.
             # In the example below, charge sessions are logged, but not the
-            # regular charger status messages. These are valid under any of the
-            # logging modules
+            # regular charger status messages. The CSV, MySQL and SQLite
+            # modules support it.
             "mute":{
                 "ChargeSessions": false,
                 "GreenEnergy": false,
-                "SlavePower": false,
                 "SlaveStatus": false
             }
         },

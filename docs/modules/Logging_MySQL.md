@@ -33,7 +33,6 @@ Logging modules allow for the individual toggling of certain topics to filter ou
 "mute":{
    "ChargeSessions": false,
    "GreenEnergy": false,
-   "SlavePower": false,
    "SlaveStatus": false
 }
 ```

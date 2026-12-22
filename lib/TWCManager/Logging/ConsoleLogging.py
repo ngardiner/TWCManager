@@ -39,9 +39,6 @@ class ConsoleLogging:
             self.master.releaseModule("lib.TWCManager.Logging", "ConsoleLogging")
             return None
 
-        # Initialize the mute config tree if it is not already
-        self.configLogging["mute"] = self.configLogging.get("mute") or {}
-
         # Initialize Logger
         handler = logging.StreamHandler(sys.stdout)
         if self.configLogging.get("simple", False):

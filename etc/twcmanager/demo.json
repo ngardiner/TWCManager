@@ -361,38 +361,12 @@
           # The path under which the various log files will be stored.
           # Make sure the user which runs the TWCManager process can write to
           # this directory.
-          "path": "/etc/twcmanager/log",
-          # The mute parameter allows turning specific logging on or off.
-          # In the example below, charge sessions are logged, but not the
-          # regular charger status messages. These are valid under any of the
-          # logging modules
-          # For the debug output, you can mute Log Levels greater than the
-          # value specified here.
-          "mute":{
-              "ChargeSessions": false,
-              "GreenEnergy": false,
-              "SlavePower": false,
-              "SlaveStatus": false,
-              "DebugLogLevelGreaterThan": 1
-          }
+          "path": "/etc/twcmanager/log"
         },
         "Sentry": {
           "enabled": true,
 	  # The DSN can be found in Sentry under SDK Setup of a project
-	  "DSN": "",
-          # The mute parameter allows turning specific logging on or off.
-          # In the example below, charge sessions are logged, but not the
-          # regular charger status messages. These are valid under any of the
-          # logging modules
-          # For the debug output, you can mute Log Levels greater than the
-          # value specified here.
-          "mute":{
-              "ChargeSessions": false,
-              "GreenEnergy": false,
-              "SlavePower": false,
-              "SlaveStatus": false,
-              "DebugLogLevelGreaterThan": 1
-          }
+	  "DSN": ""
         },
         "CSV": {
             "enabled": false,
@@ -402,12 +376,11 @@
             "path": "/etc/twcmanager/csv",
             # The mute parameter allows turning specific logging on or off.
             # In the example below, charge sessions are logged, but not the
-            # regular charger status messages. These are valid under any of the
-            # logging modules
+            # regular charger status messages. The CSV, MySQL and SQLite
+            # modules support it.
             "mute":{
                 "ChargeSessions": false,
                 "GreenEnergy": true,
-                "SlavePower": true,
                 "SlaveStatus": true
             }
         },
