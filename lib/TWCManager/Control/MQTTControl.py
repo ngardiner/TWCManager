@@ -1,5 +1,4 @@
 import logging
-import os
 from TWCManager.Logging.LoggerFactory import LoggerFactory
 
 logger = LoggerFactory.get_logger("MQTT", "Control")

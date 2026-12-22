@@ -30,7 +30,6 @@
 import importlib
 import logging
 import os.path
-import math
 import re
 import signal
 import sys
@@ -45,7 +44,6 @@ from TWCManager.TWCMaster import TWCMaster
 from TWCManager.Vehicle.Providers.Order import registerProviders
 from TWCManager.Vehicle.Registry.VIN import vinCheckDigitValid
 import requests
-from enum import Enum
 from TWCManager.Logging.LoggerFactory import LoggerFactory
 
 logging.addLevelName(19, "INFO2")

@@ -8,7 +8,6 @@ This module is executed when running: python -m TWCManager
 import os
 import grp
 import pwd
-import sys
 
 # If we are being run as root, drop privileges to twcmanager user
 # This avoids any potential permissions issues if it is run as root and settings.json is created as root

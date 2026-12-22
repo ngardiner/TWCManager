@@ -1,8 +1,6 @@
 # ConsoleLogging module. Provides output to console for logging.
-from sys import modules
 import logging
 import os
-import re
 from logging.handlers import TimedRotatingFileHandler
 from TWCManager.Logging.LoggerFactory import LoggerFactory
 

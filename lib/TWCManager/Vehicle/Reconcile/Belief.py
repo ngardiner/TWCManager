@@ -5,7 +5,7 @@ from typing import Optional
 
 from ..Registry.Fields import FEED_LAG
 from ..Presence import NOT_HOME, pluggedNow, presence
-from .Desired import AMPS, CHARGE_LIMIT, CHARGING, FIELD_FOR
+from .Desired import CHARGE_LIMIT, CHARGING, FIELD_FOR
 from .Rules import releases, TWC_SOURCES
 
 # Sources whose every reading came from the car itself. Exact source

@@ -5,9 +5,7 @@ from cryptography.exceptions import InvalidTag
 from hashlib import sha256
 import logging
 import psycopg2
-import paho.mqtt.client as mqtt
 import threading
-import time
 from typing import Dict, Optional
 
 from TWCManager.Vehicle.Telemetry import TelmetryBase

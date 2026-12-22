@@ -1,4 +1,3 @@
-from datetime import datetime
 import logging
 import re
 import time
