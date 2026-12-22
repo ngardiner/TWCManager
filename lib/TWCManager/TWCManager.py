@@ -916,11 +916,11 @@ while True:
                 # as long as no slave was connected, but since real slaves send
                 # linkready once every 10 seconds till they're connected to a
                 # master, we'll just wait for that.
-                if time.time() - master.getTimeLastTx() >= 1.0:
+                if time.monotonic() - master.getTimeLastTx() >= 1.0:
                     # It's been about a second since our last heartbeat.
                     if master.countSlaveTWC() > 0:
                         slaveTWC = master.getSlaveTWC(idxSlaveToSendNextHeartbeat)
-                        if time.time() - slaveTWC.timeLastRx > config.get(
+                        if time.monotonic() - slaveTWC.timeLastRx > config.get(
                             "interfaces", {}
                         ).get("RS485", {}).get("slaveTimeout", 26):
                             # A real master stops sending heartbeats to a slave
@@ -956,7 +956,7 @@ while True:
             # status updates.
             if (
                 config["config"]["fakeMaster"] != 2
-                and time.time() - master.getTimeLastTx() >= 10.0
+                and time.monotonic() - master.getTimeLastTx() >= 10.0
             ):
                 logger.info(
                     "Advertise fake slave %02X%02X with sign %02X is "
@@ -986,7 +986,7 @@ while True:
         ########################################################################
         # See if there's an incoming message on the input interface.
 
-        timeMsgRxStart = time.time()
+        timeMsgRxStart = time.monotonic()
         actualDataLen = 0
         while True:
             now = time.time()
@@ -1001,7 +1001,7 @@ while True:
                 else:
                     # No message data waiting but we've received a partial
                     # message that we should wait to finish receiving.
-                    if now - timeMsgRxStart >= 2.0:
+                    if time.monotonic() - timeMsgRxStart >= 2.0:
                         logger.log(
                             logging.INFO9,
                             "Msg timeout ("
@@ -1025,8 +1025,7 @@ while True:
                 logger.info("WARNING: No data available.")
                 break
 
-            timeMsgRxStart = now
-            timeLastRx = now
+            timeMsgRxStart = time.monotonic()
             if msgLen == 0 and len(data) > 0 and data[0] != 0xC0:
                 # We expect to find these non-c0 bytes between messages, so
                 # we don't print any warning at standard debug levels.
@@ -1262,7 +1261,7 @@ while True:
                     # heartbeat or not.
                     slaveTWC.lastHeartbeatDebugOutput = ""
 
-                    slaveTWC.timeLastRx = time.time()
+                    slaveTWC.timeLastRx = time.monotonic()
                     slaveTWC.send_master_heartbeat()
                 else:
                     msgMatch = re.search(

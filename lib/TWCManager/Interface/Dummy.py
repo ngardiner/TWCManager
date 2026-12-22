@@ -242,7 +242,7 @@ class Dummy:
             )
 
         logger.log(logging.INFO9, "Tx@: " + self.master.hex_str(msg))
-        self.timeLastTx = time.time()
+        self.timeLastTx = time.monotonic()
         return 0
 
     def _send_scenario_mode(self, msg):
@@ -266,7 +266,7 @@ class Dummy:
                 self._handle_heartbeat(packet, receiver_id_str)
 
             logger.log(logging.INFO9, f"Tx@: {self.master.hex_str(msg)}")
-            self.timeLastTx = time.time()
+            self.timeLastTx = time.monotonic()
 
         except Exception as e:
             logger.log(logging.INFO4, f"Error processing message: {e}")

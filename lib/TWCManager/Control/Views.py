@@ -82,7 +82,7 @@ def _gen2View(twc) -> dict:
         "version": twc.protocolVersion,
         "lifetimekWh": twc.lifetimekWh,
         "maxAmps": float(twc.maxAmps),
-        "lastHeardAt": twc.timeLastRx,
+        "lastHeardAt": round(time.time() - (time.monotonic() - twc.timeLastRx), 2),
         "currentVIN": twc.currentVIN,
         "lastVIN": twc.lastVIN,
         "chargingSince": twc.lastChargingStart if twc.lastChargingStart > 0 else None,
