@@ -222,6 +222,39 @@ class Policy:
                 return
             self.lastPolicyCheck = time.time()
             self._evaluate()
+            self._publishSettings()
+
+    def _publishSettings(self):
+        # The settings that MQTT can control, on every evaluation: the Status
+        # modules send only what changed. Sent as strings because the web form
+        # stores strings and the control modules store numbers.
+        settings = self.master.settings
+        # An expired Charge Now keeps its amps in the settings
+        running = settings.get("chargeNowTimeEnd", 0) > time.time()
+        for underscore, camelcase, value, unit in (
+            (
+                "non_scheduled_amps_max",
+                "nonScheduledAmpsMax",
+                settings.get("nonScheduledAmpsMax", 0),
+                "A",
+            ),
+            (
+                "non_scheduled_action",
+                "nonScheduledAction",
+                settings.get("nonScheduledAction", 1),
+                "",
+            ),
+            (
+                "charge_now_amps",
+                "chargeNowAmps",
+                settings.get("chargeNowAmps", 0) if running else 0,
+                "A",
+            ),
+        ):
+            for module in self.master.getModulesByType("Status"):
+                module["ref"].setStatus(
+                    bytes("config", "UTF-8"), underscore, camelcase, str(value), unit
+                )
 
     def _evaluate(self):
         for policy in self.charge_policy:

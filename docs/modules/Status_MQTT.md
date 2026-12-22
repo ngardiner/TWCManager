@@ -10,6 +10,7 @@ The module uses supplied credentials to connect to the MQTT server, and publishe
 
 | MQTT Topic                       | Value                                  | Example |
 | -------------------------------- | -------------------------------------- | ------- |
+| *prefix*/all/maxAmpsForSlaves    | Integer: Total number of amps on power circuit to divide amongst Slave TWCs | 32 |
 | *prefix*/all/totalAmpsInUse      | Float: Amps in use across all slaves   | 16.24 |
 | *prefix*/*charger*/ampsInUse     | Float: Amps in use for given Slave TWC | 8.52 |
 | *prefix*/*charger*/ampsMax       | Integer: Reported maximum amperage per Slave TWC | 32 |
@@ -20,8 +21,16 @@ The module uses supplied credentials to connect to the MQTT server, and publishe
 | *prefix*/*charger*/power         | Float: Actual amps being consumed as reported by the Slave TWC. | 14.51 |
 | *prefix*/*charger*/state         | Integer: State code reported by TWC. Please see table below for state codes. |
 | *prefix*/*charger*/voltagePhase*X* | Integer: Volts per phase (a/b/c) per Slave TWC  | 243 |
-| *prefix*/config/maxAmpsForSlaves | Integer: Total number of amps on power circuit to divide amongst Slave TWCs | 32 |
+| *prefix*/config/chargeNowAmps    | Integer: Amps requested by Charge Now, or 0 when Charge Now is not running | 16 |
 | *prefix*/config/minAmpsPerTWC    | Integer: Minimum amps to charge per TWC (from config) | 6 |
+| *prefix*/config/nonScheduledAction | Integer: What to do outside scheduled charging: 1 (charge at the non-scheduled rate), 2 (do not charge) or 3 (track green energy) | 1 |
+| *prefix*/config/nonScheduledAmpsMax | Integer: Non-scheduled charge rate, in amps for all TWCs together | 24 |
+
+### Current settings
+
+`chargeNowAmps`, `nonScheduledAction` and `nonScheduledAmpsMax` are the settings that the [MQTT Control module](Control_MQTT.md) can change. They show the current value wherever it was set: MQTT, the web interface or the HTTP API. A change is published the next time the charging policy is evaluated. That is at once for a change made with MQTT, or with Charge Now, and within `policyCheckInterval` (30 seconds by default) for other changes. After TWCManager starts or reconnects to the broker, all three are published within the same interval.
+
+They are published only when TWCManager runs as a master (`fakeMaster` is 1).
 
 ### HomeAssistant Discovery
 By default, Home Assistant automatic discovery is disabled. To enable it, add the following MQTT Status configuration:
@@ -39,6 +48,8 @@ This will allow Home Assistant to automatically discover the published MQTT sens
 ### Rate limiting
 
 By default, the MQTT Status Module will limit one update per topic per 60 seconds. The reason for this is that MQTT publishing is an asynchronous process. Updates are queued and sent in order to the MQTT broker. If there was a delay in publishing and acknowledging the MQTT messages on the broker side, the queue would continue to grow and the message buffer would consume more memory until it eventually ran out of available memory.
+
+Topics under *prefix*/config are not rate limited. They change rarely, and are published when their value changes.
 
 This isn't going to be an issue in all environments, but defaulting to a configuration that cannot effectively handle latency would be a worse situation. If you'd like to reduce or even disable the rate limiting, you can adjust it in the configuration file:
 
