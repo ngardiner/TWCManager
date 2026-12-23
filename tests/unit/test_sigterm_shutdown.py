@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -21,6 +22,20 @@ BOOT = """
 import runpy, threading
 threading.Timer(3600, lambda: None).start()  # non-daemon, like a buggy module
 runpy.run_module("TWCManager.TWCManager", run_name="__main__")
+"""
+
+# The wall clock steps forward 1000 s during the main loop's first pass, as
+# when NTP first sets the clock of a Raspberry Pi, which has no RTC.
+CLOCK_STEP = """
+import logging, time
+wallClock, offset = time.time, [0]
+time.time = lambda: wallClock() + offset[0]
+callHandlers = logging.Logger.callHandlers
+def hook(self, record):
+    if "Linkready1" in str(record.msg):
+        offset[0] = 1000
+    return callHandlers(self, record)
+logging.Logger.callHandlers = hook
 """
 
 
@@ -164,6 +179,18 @@ def test_an_absent_gen2_adapter_does_not_stop_startup(tmp_path):
     assert out.count("No Gen2 TWCs can be controlled") == 1 and port in out, out
     assert "Traceback" not in out and "Unhandled Exception" not in out, out
     assert "Shutdown complete" in out, out
+
+
+def test_a_wall_clock_step_is_not_reported_as_a_stall(tmp_path, monkeypatch):
+    def noNetwork(cfg):
+        cfg["logging"]["Sentry"]["enabled"] = False
+        cfg["sources"]["Enphase"]["enabled"] = False
+
+    monkeypatch.setattr(sys.modules[__name__], "BOOT", CLOCK_STEP + BOOT)
+    rc, out = _runThenSigterm(tmp_path, noNetwork, settle=1.0)
+    assert rc == 0 and "Linkready2" in out, out
+    # A loaded test machine can stall for real, but not for 1000 s
+    assert not re.search(r"stalled for 1\d{3}", out), out
 
 
 @pytest.mark.parametrize(
