@@ -11,6 +11,7 @@ import pytest
 
 from TWCManager.ChargeRules.Requests import ChargeRequests, PointFact
 from TWCManager.ChargeRules.Rule import Rule
+from TWCManager.Policy.Policy import Policy
 from TWCManager.TWCMaster import TWCMaster
 from TWCManager.Vehicle import Presence
 from TWCManager.Vehicle.Reconcile.HeldLimits import HeldLimits
@@ -53,7 +54,9 @@ def _master(monkeypatch, settings=LATE, limit=0):
     m.heldLimits = HeldLimits(m)
     m.queued = []
     m.queue_background_task = m.queued.append
-    m.getModuleByName = lambda n: None
+    # The default policies: Scheduled Charging's limit is scheduledLimit
+    policy = Policy(m)
+    m.getModuleByName = lambda n: policy if n == "Policy" else None
     m.getVoltageMeasurement = lambda: (V, 1)
     # Each car on a 32 A point on the Gen2 wiring
     point = PointFact(32 * V, 6 * V, frozenset({"Gen2TWCs"}), 32 * V)
@@ -439,3 +442,27 @@ def test_a_car_slower_than_its_point_is_planned_and_held_at_its_own_rate(
     car.observe("batteryLevel", 50, "t")
     requests.update(_at(1, 10), None)
     assert requests.holds[VIN].watts == 16 * V
+
+
+@pytest.mark.parametrize(
+    "limit, target",
+    [
+        ("settings.cap", 60),
+        # Outside 50 to 100 the policy sets no limit: the car keeps its own
+        (-1, 85),
+    ],
+)
+def test_an_overridden_scheduled_charging_limit_is_the_target(
+    monkeypatch, limit, target
+):
+    m = _master(monkeypatch, limit=90)
+    m.config["policy"] = {
+        "override": [{"name": "Scheduled Charging", "charge_limit": limit}]
+    }
+    m.settings["cap"] = "60"
+    policy = Policy(m)
+    m.getModuleByName = lambda name: policy if name == "Policy" else None
+    _car(m, 50).observe("chargeLimit", 85, "t")
+    requests = ChargeRequests(m)
+    requests.update(_at(21), None)
+    assert requests.status()[0]["target"] == target

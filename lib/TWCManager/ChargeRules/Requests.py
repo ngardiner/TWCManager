@@ -108,7 +108,11 @@ class ChargeRequests:
         self._status = []
 
     def rules(self):
-        limit = self.master.config["config"].get("scheduledLimit")
+        # A late car charges to the Scheduled Charging policy's limit, as
+        # overridden; legacyRule keeps it only where enforcePolicy would apply it
+        policy = self.master.getModuleByName("Policy")
+        scheduled = policy.getPolicyByName("Scheduled Charging") if policy else None
+        limit = policy.policyValue(scheduled.get("charge_limit")) if scheduled else None
         rule = legacyRule(self.master.settings, limit)
         return [rule] if rule else []
 

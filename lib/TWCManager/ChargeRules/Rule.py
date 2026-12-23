@@ -86,8 +86,9 @@ def windows(rule: Rule, now: datetime.datetime) -> List[Window]:
     return sorted(found, key=lambda w: w.end)
 
 
-def legacyRule(settings: dict, scheduledLimit) -> Optional[Rule]:
-    """The rule the old schedule keys describe, id "legacy", or None."""
+def legacyRule(settings: dict, limit) -> Optional[Rule]:
+    """The rule the old schedule keys describe, id "legacy", or None. It
+    takes limit as its own only from 50 to 100."""
     amps = number(settings.get("scheduledAmpsMax"), 0)
     startHour = number(settings.get("scheduledAmpsStartHour"), -1)
     endHour = number(settings.get("scheduledAmpsEndHour"), -1)
@@ -108,7 +109,7 @@ def legacyRule(settings: dict, scheduledLimit) -> Optional[Rule]:
         if toMinute <= fromMinute:
             days = ((days << 1) | (days >> 6)) & 0x7F
     try:
-        limit = scheduledLimit if 50 <= scheduledLimit <= 100 else None
+        limit = limit if 50 <= limit <= 100 else None
     except TypeError:
         limit = None
     return Rule(

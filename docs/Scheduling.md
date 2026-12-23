@@ -39,9 +39,11 @@ possible.
   a car is charging toward its target, the plan uses the car's own time to
   full instead (on Fleet Telemetry, when the config includes
   `TimeToFullCharge`).
-- The target is the Scheduled Charging charge limit if you set one
-  (`scheduledLimit`, see [Policy Customization](PolicyCustomization.md)),
-  otherwise the car's own limit.
+- The target is the Scheduled Charging policy's charge limit if it sets one
+  from 50 to 100: `scheduledLimit`, or the `charge_limit` of a Scheduled
+  Charging policy you override (see
+  [Policy Customization](PolicyCustomization.md)). Otherwise it is the car's
+  own limit.
 - Until a car's start, the Non-Scheduled Charging action applies to it, as
   outside the window.
 - Once a car starts, it charges at the rate it needs to finish on time and
