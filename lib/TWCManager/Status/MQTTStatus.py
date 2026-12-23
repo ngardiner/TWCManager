@@ -45,6 +45,8 @@ class MQTTStatus:
     def __init__(self, master):
         self.__config = master.config
         self.__master = master
+        # Last value sent on this connection, for each config topic
+        self.__configSent = {}
 
         self.__configMQTT = self.__config.get("status", {}).get("MQTT", {})
 
@@ -132,6 +134,8 @@ class MQTTStatus:
         Called when the MQTT client connects (or reconnects) to the broker.
         """
         if rc == 0:
+            # The broker may have restarted without its retained messages
+            self.__configSent.clear()
             self.connected = True
             self.connectionState = 1
             self.skipLogged = False
@@ -326,8 +330,13 @@ class MQTTStatus:
         # For each message that comes through, we take the topic name and check
         # when we last sent a message. If it was less than msgRatePerTopic
         # seconds ago, we dampen it.
+        # Config topics change rarely, and a client must see each change: they
+        # are sent when the value differs from the last one sent.
         now = time.time()
-        if self.__msgRatePerTopic and topic in self.__msgRate:
+        if twident == "config":
+            if self.__configSent.get(topic) == value:
+                return True
+        elif self.__msgRatePerTopic and topic in self.__msgRate:
             if (now - self.__msgRate[topic]) < self.__msgRatePerTopic:
                 return True
 
@@ -356,6 +365,8 @@ class MQTTStatus:
             logger.debug(str(e))
             return False
 
+        if twident == "config":
+            self.__configSent[topic] = value
         return True
 
     @staticmethod
