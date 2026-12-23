@@ -120,8 +120,7 @@ def test_learn_home_location_without_a_selection_is_a_noop():
     master = _master(VehicleRegistry({}))
     h = _handler(master)
     request = _home(h, {"learn": ["x"]}, None)
-    master.setHomeLon.assert_not_called()
-    master.setHomeLat.assert_not_called()
+    master.trySettings.assert_not_called()
     request.send_response.assert_called_with(302)
 
 
@@ -129,8 +128,9 @@ def test_learn_home_location_from_selection():
     master = _master(VehicleRegistry({}))
     h = _handler(master)
     _home(h, {"learn": ["x"]}, "-122.25,47.5")
-    master.setHomeLon.assert_called_once_with("-122.25")
-    master.setHomeLat.assert_called_once_with("47.5")
+    master.trySettings.assert_called_once_with(
+        {"homeLon": "-122.25", "homeLat": "47.5"}
+    )
 
 
 def test_send_teslaapi_command_takes_a_vin():

@@ -18,10 +18,13 @@ The setScheduledChargingSettings API command should be accompanied by a JSON-for
 | **amps**             | The most current, in amps, that scheduled cars share. |
 | **timing**           | `start` charges from the start of the window. `late` finishes by the end of the window, starting each car as late as possible. Default `start`; any other value is refused with 400. |
 | **flexStartEnabled** | `true` is the same as `timing` `late`; ignored when `timing` is given. |
-| **flexBatterySize**  | Usable pack size in kWh that `late` plans a car with until it has learned that car's pack from its charging. Default 100, the largest pack, so every car finishes in time; set your car's to start closer to the end of the window. Values of 40 or less are ignored. |
+| **flexBatterySize**  | Usable pack size in kWh that `late` plans a car with until it has learned that car's pack from its charging. Default 100, the largest pack, so every car finishes in time; set your car's to start closer to the end of the window. Must be more than 40. |
 
 If `enabled` is false, no day is set, or a time or `amps` is missing, the
 schedule is turned off.
+
+A request with a value out of range, such as `amps` above
+`wiringMaxAmpsAllTWCs`, is answered with HTTP 400 and changes nothing.
 
 ```
 {

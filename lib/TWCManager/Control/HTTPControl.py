@@ -17,6 +17,7 @@ import time
 import urllib.parse
 import uuid
 from TWCManager.Logging.LoggerFactory import LoggerFactory
+from TWCManager.TWCMaster import SETTING_RULES
 from TWCManager.Control.APIValidator import APIValidator
 from TWCManager.Control import Views
 from TWCManager.Control.Views import jsonSafe
@@ -428,6 +429,12 @@ def CreateHTTPHandlerClass(master):
             # Call parent constructor last, this is where the request is served
             BaseHTTPRequestHandler.__init__(self, *args, **kwargs)
 
+        def badRequest(self, error):
+            self.send_response(400)
+            self.send_header("Content-type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"error": error}).encode("utf-8"))
+
         def checkBox(self, name, value):
             cb = "<input type=checkbox name='" + name + "'"
             if value:
@@ -824,16 +831,13 @@ def CreateHTTPHandlerClass(master):
                     return
 
                 if rate <= 0 or durn <= 0:
-                    self.send_response(400)
-                    self.end_headers()
-                    self.wfile.write(
-                        json.dumps(
-                            {"error": "Rate and duration must be positive"}
-                        ).encode("utf-8")
-                    )
-
+                    self.badRequest("Rate and duration must be positive")
+                    return
+                try:
+                    master.setSettings({"chargeNowAmps": rate})
+                except ValueError as e:
+                    self.badRequest(str(e))
                 else:
-                    master.setChargeNowAmps(rate)
                     master.setChargeNowTimeEnd(durn)
                     master.queue_background_task({"cmd": "saveSettings"})
                     master.getModuleByName("Policy").applyPolicyImmediately()
@@ -1053,17 +1057,11 @@ def CreateHTTPHandlerClass(master):
                     self.send_response(400)
                     self.end_headers()
                     return
-                setting = str(data.get("setting", None))
-                value = str(data.get("value", None))
-
-                if (
-                    setting
-                    and value
-                    and not self.checkForUnsafeCharactters(setting)
-                    and not self.checkForUnsafeCharactters(value)
-                ):
-                    with master.settingsLock:
-                        master.settings[setting] = value
+                try:
+                    master.setSettings({str(data.get("setting")): data.get("value")})
+                except ValueError as e:
+                    self.badRequest(str(e))
+                    return
                 self.send_response(204)
                 self.end_headers()
 
@@ -1074,26 +1072,37 @@ def CreateHTTPHandlerClass(master):
                     self.end_headers()
                     return
                 enabled = bool(data.get("enabled", False))
-                startingMinute = int(data.get("startingMinute", -1))
-                endingMinute = int(data.get("endingMinute", -1))
-                amps = int(data.get("amps", -1))
-                days = sum(1 << i for i, d in enumerate(DAYS) if data.get(d.lower()))
                 # flexStartEnabled predates timing and still means "late"
                 late = bool(data.get("flexStartEnabled", False))
                 timing = data.get("timing", "late" if late else "start")
                 if timing not in ("start", "late"):
-                    self.send_response(400)
-                    self.end_headers()
+                    self.badRequest("timing must be start or late")
                     return
-                if enabled and min(startingMinute, endingMinute) >= 0 < amps and days:
-                    start, end = startingMinute / 60, endingMinute / 60
-                else:
-                    amps, start, end, days = 0, -1, -1, 0
-                self.storeSchedule(amps, start, end, days, timing == "late")
-                # 100 kWh, the largest pack, so every car finishes in time
-                master.setScheduledAmpsBatterySize(
-                    int(data.get("flexBatterySize", 100))
-                )
+                days = sum(1 << i for i, d in enumerate(DAYS) if data.get(d.lower()))
+                try:
+                    startingMinute = int(data.get("startingMinute", -1))
+                    endingMinute = int(data.get("endingMinute", -1))
+                    amps = int(data.get("amps", -1))
+                    if (
+                        enabled
+                        and min(startingMinute, endingMinute) >= 0 < amps
+                        and days
+                    ):
+                        start, end = startingMinute / 60, endingMinute / 60
+                    else:
+                        amps, start, end, days = 0, -1, -1, 0
+                    self.storeSchedule(
+                        amps,
+                        start,
+                        end,
+                        days,
+                        timing == "late",
+                        # 100 kWh, the largest pack, so every car finishes in time
+                        scheduledAmpsBatterySize=data.get("flexBatterySize", 100),
+                    )
+                except (TypeError, ValueError) as e:
+                    self.badRequest(str(e))
+                    return
                 master.queue_background_task({"cmd": "saveSettings"})
                 self.send_response(202)
                 self.end_headers()
@@ -1107,34 +1116,16 @@ def CreateHTTPHandlerClass(master):
                     self.wfile.write("".encode("utf-8"))
                     return
 
-                lat = data.get("lat", None)
-                lon = data.get("lon", None)
-
-                if lat is not None and lon is not None:
-                    try:
-                        lat = float(lat)
-                        lon = float(lon)
-                        # Validate latitude and longitude ranges
-                        if -90 <= lat <= 90 and -180 <= lon <= 180:
-                            with master.settingsLock:
-                                master.settings["homeLat"] = lat
-                                master.settings["homeLon"] = lon
-                            master.queue_background_task({"cmd": "saveSettings"})
-                            self.send_response(204)
-                            self.end_headers()
-                            self.wfile.write("".encode("utf-8"))
-                        else:
-                            self.send_response(400)
-                            self.end_headers()
-                            self.wfile.write("".encode("utf-8"))
-                    except (ValueError, TypeError):
-                        self.send_response(400)
-                        self.end_headers()
-                        self.wfile.write("".encode("utf-8"))
-                else:
-                    self.send_response(400)
-                    self.end_headers()
-                    self.wfile.write("".encode("utf-8"))
+                try:
+                    master.setSettings(
+                        {"homeLat": data.get("lat"), "homeLon": data.get("lon")}
+                    )
+                except ValueError as e:
+                    self.badRequest(str(e))
+                    return
+                master.queue_background_task({"cmd": "saveSettings"})
+                self.send_response(204)
+                self.end_headers()
 
             else:
                 # All other routes missed, return 404
@@ -1602,8 +1593,7 @@ def CreateHTTPHandlerClass(master):
                 if not selected:
                     logger.info("No vehicle selected; home location unchanged")
                 elif len(loc) >= 2:
-                    master.setHomeLon(loc[0])
-                    master.setHomeLat(loc[1])
+                    master.trySettings({"homeLon": loc[0], "homeLat": loc[1]})
                 else:
                     logger.warning(
                         f"Invalid vehicle location format: {self.getFieldValue('vehicle')}"
@@ -1625,12 +1615,9 @@ def CreateHTTPHandlerClass(master):
                 hh, mm = (self.fields.get(field) or ["00:00"])[0].split(":")
                 return int(hh) + int(mm) / 60
 
-            with master.settingsLock:
-                master.settings["hourResumeTrackGreenEnergy"] = int(
-                    hours("resumeGreenEnergy")
-                )
+            try:
                 self.storeSchedule(
-                    int(self.getFieldValue("scheduledAmpsMax") or 0),
+                    self.getFieldValue("scheduledAmpsMax") or 0,
                     hours("startCommonChargeTime"),
                     hours("endCommonChargeTime"),
                     sum(
@@ -1639,7 +1626,11 @@ def CreateHTTPHandlerClass(master):
                         if "enabled%sChargeTime" % d in self.fields
                     ),
                     self.getFieldValue("timing") == "late",
+                    hourResumeTrackGreenEnergy=int(hours("resumeGreenEnergy")),
                 )
+            except ValueError as e:
+                self.badRequest(str(e))
+                return
 
             # Save Settings
             master.queue_background_task({"cmd": "saveSettings"})
@@ -1650,17 +1641,21 @@ def CreateHTTPHandlerClass(master):
             self.wfile.write("".encode("utf-8"))
             return
 
-        def storeSchedule(self, amps, start, end, days, late):
+        def storeSchedule(self, amps, start, end, days, late, **others):
             # In one step, so the policy thread never plans a half-set schedule
+            # and a refused value, a ValueError, changes nothing
+            master.setSettings(
+                {
+                    "scheduledAmpsMax": amps,
+                    "scheduledAmpsStartHour": start,
+                    "scheduledAmpsEndHour": end,
+                    "scheduledAmpsDaysBitmap": days,
+                    "scheduledAmpsFlexStart": int(late),
+                    **others,
+                }
+            )
             with master.settingsLock:
                 master.settings.pop("Schedule", None)
-                master.settings.update(
-                    scheduledAmpsMax=amps,
-                    scheduledAmpsStartHour=start,
-                    scheduledAmpsEndHour=end,
-                    scheduledAmpsDaysBitmap=days,
-                    scheduledAmpsFlexStart=int(late),
-                )
 
         def process_save_settings(self, page="settings"):
             # This function will write the settings submitted from the settings
@@ -1697,25 +1692,16 @@ def CreateHTTPHandlerClass(master):
                         # Say why on the page we redirect to.
                         location = "/teslaAccount/" + result
 
-                else:
-                    # Write setting to dictionary
-                    with master.settingsLock:
-                        master.settings[key] = self.getFieldValue(key)
+                elif key in SETTING_RULES and page == "settings":
+                    try:
+                        master.setSettings({key: self.getFieldValue(key)})
+                    except ValueError as e:
+                        logger.warning("Settings page: %s", e)
 
-            # If Non-Scheduled power action is either Do not Charge or
-            # Track Green Energy, set Non-Scheduled power rate to 0
-            with master.settingsLock:
-                if int(master.settings.get("nonScheduledAction", 1)) > 1:
-                    master.settings["nonScheduledAmpsMax"] = 0
-
-            # If triggered from the Debug page (not settings page), we need to
-            # set certain settings to false if they were not seen in the
-            # request data - This is because Check Boxes don't have a value
-            # if they aren't set
+            # A check box sends nothing when it isn't ticked
             if page == "debug_toggle":
-                if "enableDebugCommands" not in self.fields:
-                    with master.settingsLock:
-                        master.settings["enableDebugCommands"] = 0
+                enabled = int("enableDebugCommands" in self.fields)
+                master.setSettings({"enableDebugCommands": enabled})
 
             # Save Settings
             master.queue_background_task({"cmd": "saveSettings"})
