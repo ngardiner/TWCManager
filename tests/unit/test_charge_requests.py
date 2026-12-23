@@ -362,25 +362,27 @@ def test_a_car_is_planned_from_its_reported_or_learned_pack(
 
 
 @pytest.mark.parametrize(
-    "state, limit, age, offered, hours",
+    "state, limit, age, offered, most, hours",
     [
         # 2 h at the 16 A it draws of 16 A offered: 7.68 kWh, 1 h at the
         # point's 32 A
-        ("Charging", 80, 0, 16, 1),
+        ("Charging", 80, 0, 16, None, 1),
         # Drawing 16 A of 32 A offered, it is capping itself: more would not
         # shorten its 2 h
-        ("Charging", 80, 0, 32, 2),
+        ("Charging", 80, 0, 32, None, 2),
+        # The same, from a car whose own maximum is 16 A: still 2 h
+        ("Charging", 80, 0, 32, 16, 2),
         # Otherwise 30% of 100 kWh, less 10% lost, at 7.68 kW: 4.34 h. The
         # car's time is to its own 90, not the rule's 80
-        ("Charging", 90, 0, 16, 4.3403),
+        ("Charging", 90, 0, 16, None, 4.3403),
         # A car not charging has no time of its own to give
-        ("Stopped", 80, 0, 16, 4.3403),
+        ("Stopped", 80, 0, 16, None, 4.3403),
         # Nor is a time read ten minutes ago still the car's
-        ("Charging", 80, 600, 16, 4.3403),
+        ("Charging", 80, 600, 16, None, 4.3403),
     ],
 )
 def test_a_charging_car_is_planned_from_its_own_time_to_full(
-    monkeypatch, state, limit, age, offered, hours
+    monkeypatch, state, limit, age, offered, most, hours
 ):
     m = _master(monkeypatch, limit=80)
     m.pointFacts[VIN] = m.pointFacts[VIN]._replace(offered=offered * V)
@@ -395,8 +397,33 @@ def test_a_charging_car_is_planned_from_its_own_time_to_full(
         ("phases", 1),
     ]:
         car.observe(field, value, "t", at=at)
+    if most:
+        car.observe("availableCurrent", offered, "t", at=at)
+        car.observe("chargeCurrentRequestMax", most, "t", at=at)
     requests = ChargeRequests(m)
     requests.update(_at(23, 0), None)
     need = timedelta(hours=hours)
     start = requests.status()[0]["plannedStart"]
     assert abs(start - (TUE_7 - timedelta(minutes=15) - need)) < timedelta(seconds=1)
+
+
+def test_a_car_slower_than_its_point_is_planned_and_held_at_its_own_rate(
+    monkeypatch,
+):
+    # A 16 A car on the 32 A point. 70% -> 90% of 100 kWh, less 10% lost, at
+    # 3.84 kW is 5.79 h, plus the margin: start by 00:57, not the 03:51 the
+    # point's rate allows, and be held at no more than its 16 A
+    m = _master(monkeypatch, limit=90)
+    car = _car(m, 70)
+    car.observe("availableCurrent", 32, "t", at=1)
+    car.observe("chargeCurrentRequestMax", 16, "t", at=1)
+    requests = ChargeRequests(m)
+    requests.update(_at(23, 0), None)
+    need = timedelta(hours=20 * 1000 / 0.9 / (16 * V))
+    start = requests.status()[0]["plannedStart"]
+    assert abs(start - (TUE_7 - timedelta(minutes=15) - need)) < timedelta(seconds=1)
+    # Started; a lower reading owes more than it can draw in the time left
+    requests.update(_at(1, 0), None)
+    car.observe("batteryLevel", 50, "t")
+    requests.update(_at(1, 10), None)
+    assert requests.holds[VIN].watts == 16 * V

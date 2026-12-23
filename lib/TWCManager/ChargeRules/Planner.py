@@ -29,7 +29,7 @@ class Demand(NamedTuple):
     opens: datetime.datetime  # window start
     deadline: datetime.datetime  # window end
     wattHours: float  # energy still owed by the deadline
-    fullWatts: float  # the car's own maximum rate
+    fullWatts: float  # its full rate: the lower of the car's and its point's
     budgets: FrozenSet[str]  # names in `supply` it draws from
 
 

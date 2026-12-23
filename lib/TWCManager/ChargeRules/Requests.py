@@ -69,7 +69,7 @@ def _latch(entry):
         return None
 
 
-def _reportedNeed(car, target, fact):
+def _reportedNeed(car, target, fact, full):
     # The offered Wh a charging car's own time to its limit implies, when that
     # limit is the target: its time already allows for its taper. Its amps by
     # its volts are apparent watts, as the plan counts them
@@ -87,7 +87,7 @@ def _reportedNeed(car, target, fact):
     # shorten its time. A tenth clears whole-amp rounding; a taper step is 12%.
     # A car on fewer phases than its point offers looks capped too: planned at
     # full rate, it starts early
-    return hours * (fact.maxWatts if watts < SELF_CAPPED * fact.offered else watts)
+    return hours * (full if watts < SELF_CAPPED * fact.offered else watts)
 
 
 def _stored(latches):
@@ -194,21 +194,20 @@ class ChargeRequests:
                     perPoint = row["packKWh"] * 10 / CHARGE_EFFICIENCY / factor
                     # The car's own maximum where known, else the point's
                     carAmps = vehicleMaxAmps(car, {"wiringMaxAmpsPerTWC": amps})
+                    carWatts = master.convertAmpsToWatts(carAmps)
+                    # It charges no faster than the slower of it and its point
+                    full = min(fact.maxWatts, carWatts)
                     estimate = Planner.owedWattHours(
-                        soc or 0,
-                        target,
-                        perPoint,
-                        fact.maxWatts,
-                        master.convertAmpsToWatts(carAmps),
+                        soc or 0, target, perPoint, full, carWatts
                     )
-                    wattHours = _reportedNeed(car, target, fact) or estimate
+                    wattHours = _reportedNeed(car, target, fact, full) or estimate
                     budgets = fact.budgets | {"site", "rule:" + rule.id} & supply.keys()
                     demand = Planner.Demand(
                         car.key,
                         rule.id,
                         *spans[0],
                         wattHours,
-                        fact.maxWatts,
+                        full,
                         frozenset(budgets),
                     )
                 found[(car.key, rule.id)] = _Car(rule, row, reached, fact, demand)
