@@ -16,7 +16,6 @@ class TestTWCMasterAmperage:
         """Create a mock configuration."""
         return {
             "config": {
-                "debugOutputToFile": False,
                 "subtractChargerLoad": False,
                 "treatGenerationAsGridDelivery": False,
                 "wiringMaxAmpsAllTWCs": 80,
@@ -94,7 +93,6 @@ class TestTWCMasterSlaveManagement:
         """Create a mock configuration."""
         return {
             "config": {
-                "debugOutputToFile": False,
                 "subtractChargerLoad": False,
                 "treatGenerationAsGridDelivery": False,
                 "wiringMaxAmpsAllTWCs": 80,
@@ -145,7 +143,6 @@ class TestTWCMasterModuleManagement:
         """Create a mock configuration."""
         return {
             "config": {
-                "debugOutputToFile": False,
                 "subtractChargerLoad": False,
                 "treatGenerationAsGridDelivery": False,
                 "wiringMaxAmpsAllTWCs": 80,
@@ -203,7 +200,6 @@ class TestTWCMasterHistory:
         """Create a mock configuration."""
         return {
             "config": {
-                "debugOutputToFile": False,
                 "subtractChargerLoad": False,
                 "treatGenerationAsGridDelivery": False,
                 "wiringMaxAmpsAllTWCs": 80,
@@ -334,7 +330,6 @@ class TestSettingsInitialization:
         """Create a mock configuration."""
         return {
             "config": {
-                "debugOutputToFile": False,
                 "subtractChargerLoad": False,
                 "treatGenerationAsGridDelivery": False,
                 "wiringMaxAmpsAllTWCs": 80,
@@ -448,7 +443,6 @@ class TestSettingsEdgeCases:
         """Create a mock configuration."""
         return {
             "config": {
-                "debugOutputToFile": False,
                 "subtractChargerLoad": False,
                 "treatGenerationAsGridDelivery": False,
                 "wiringMaxAmpsAllTWCs": 80,
@@ -489,7 +483,6 @@ class TestSubtractChargerLoadGetMaxAmps:
     def mock_config(self):
         return {
             "config": {
-                "debugOutputToFile": False,
                 "subtractChargerLoad": True,
                 "treatGenerationAsGridDelivery": False,
                 "wiringMaxAmpsAllTWCs": 80,
@@ -577,7 +570,6 @@ class TestChargeStartStopCancelRules:
             "AB",
             {
                 "config": {
-                    "debugOutputToFile": False,
                     "subtractChargerLoad": False,
                     "treatGenerationAsGridDelivery": False,
                     "wiringMaxAmpsAllTWCs": 80,

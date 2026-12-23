@@ -2,7 +2,6 @@ import base64
 from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.hazmat.primitives import hashes
 import functools
 import hashlib
 import json
@@ -55,7 +54,6 @@ class TeslaBLE:
     master = None
     _dbus_session_pid = None  # __del__ runs even on a module released in __init__
     pipe = None
-    enabled = True
     pipeName = "/tmp/ble_data"
     pipeOpen = False  # Track pipe state
 

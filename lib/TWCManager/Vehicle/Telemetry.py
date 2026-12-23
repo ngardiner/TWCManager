@@ -26,7 +26,6 @@ class TelmetryBase:
     mqtt_port = 1883
     mqtt_prefix = None
     syncTelemetry = False
-    lastSync = 0
     status = None
     vehicles = {}
     unknownVehicles = {}

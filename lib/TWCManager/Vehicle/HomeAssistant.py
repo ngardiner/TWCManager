@@ -151,9 +151,7 @@ class HaVehicle:
 class HomeAssistant:
     """Home Assistant-backed vehicle module for TWCManager."""
 
-    lastStateRefreshTime = 0
     connectionFailures = 0  # bumped by _get_state on a connection error
-    stateRefreshInterval = 30  # Minimum seconds between state refreshes per vehicle
     # A refused service call (401/403) was logged; cleared by a success
     _refusalLogged = False
 

@@ -23,7 +23,6 @@ SCOPE_LABELS = {
     "wake": "waking the car",
     "energy": "Powerwall Storm Watch and Gen3 Wall Connector VINs",
 }
-SOURCES = ("synced", "pasted", "login")
 PAUSE_SECONDS = 3600
 # Purposes a refusal (HTTP 403) retires until the token changes. Energy
 # refusals are per site and handled by their callers (Storm Watch keeps

@@ -12,9 +12,7 @@ class MQTT:
     import time
 
     __config = None
-    __configConfig = None
     __configMQTT = None
-    __connectionState = 0
     consumedW = 0
     generatedW = 0
     __topicConsumption = None
@@ -25,7 +23,6 @@ class MQTT:
     def __init__(self, master):
         self.master = master
         self.__config = master.config
-        self.__configConfig = master.config.get("config", {})
         self.__configMQTT = master.config.get("sources", {}).get("MQTT", {})
 
         self.status = self.__configMQTT.get("enabled", False)
@@ -70,7 +67,6 @@ class MQTT:
                 logger.debug(str(e))
                 return False
 
-            self.__connectionState = 1
             self.__client.loop_start()
 
         else:

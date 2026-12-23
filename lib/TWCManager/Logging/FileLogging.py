@@ -1,8 +1,6 @@
 # ConsoleLogging module. Provides output to console for logging.
-from sys import modules
 import logging
 import os
-import re
 from logging.handlers import TimedRotatingFileHandler
 from TWCManager.Logging.LoggerFactory import LoggerFactory
 
@@ -16,8 +14,6 @@ class FileLogging:
     configLogging = None
     status = True
     logger = None
-    mute = {}
-    muteDebugLogLevelGreaterThan = 1
 
     def __init__(self, master):
         self.master = master
@@ -30,10 +26,6 @@ class FileLogging:
         if not self.status:
             self.master.releaseModule("lib.TWCManager.Logging", "FileLogging")
             return None
-
-        # Initialize the mute config tree if it is not already
-        self.mute = self.configLogging.get("mute", {})
-        self.muteDebugLogLevelGreaterThan = self.mute.get("DebugLogLevelGreaterThan", 1)
 
         # Initialize Logger
         handler = None

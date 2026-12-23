@@ -1629,7 +1629,6 @@ def CreateHTTPHandlerClass(master):
         def getFieldValue(self, key):
             # Parse the form value represented by key, and return the
             # value either as an integer or string
-            keya = str(key)
             try:
                 vala = self.fields[key][0].replace("'", "")
             except KeyError:
@@ -1721,7 +1720,6 @@ def CreateHTTPHandlerClass(master):
 
                 # Detect schedule keys. Rather than saving them in a flat
                 # structure, we'll store them multi-dimensionally
-                fieldsout = self.fields.copy()
                 ct = re.compile(
                     r"(?P<trigger>enabled|end|flex|start)(?P<day>.*?)ChargeTime"
                 )

@@ -120,7 +120,6 @@ VIN = "5YJ3E1EA1KF000001"
 
 CONFIG = {
     "config": {
-        "debugOutputToFile": False,
         "subtractChargerLoad": False,
         "treatGenerationAsGridDelivery": False,
         "wiringMaxAmpsAllTWCs": 80,

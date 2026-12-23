@@ -243,7 +243,6 @@ def _flex_master(slave):
         "AB",
         {
             "config": {
-                "debugOutputToFile": False,
                 "subtractChargerLoad": False,
                 "treatGenerationAsGridDelivery": False,
                 "wiringMaxAmpsAllTWCs": 32,

@@ -19,22 +19,6 @@ The following options exist for this Logging module:
 | enabled | *false*  | Boolean value determining if the logging module should be activated. The default is *false*. |
 | path    | */etc/twcmanager/log* | *required* A path to create the log files under. Make sure you make this path writable to the user that TWCManager runs as. |
 
-### Muting Logging Topics
-
-Logging modules allow for the individual toggling of certain topics to filter output. This is entirely optional and will default to output of all topics if it does not exist under the module's configuration. Below are the topics that may be toggled:
-
-```
-"mute":{
-   "ChargeSessions": false,
-   "GreenEnergy": false,
-   "SlavePower": false,
-   "SlaveStatus": false,
-   "DebugLogLevelGreaterThan": 1
-}
-```
-
-Setting a topic to true will cause that topic's output to be muted. With the DebugLogLevelGreaterThan parameter you can define which levels of debug information you want to write into the file. As higher the value, the more info will be written to the file (values between 0 and 12). 0 will mute the debug information completely.
-
 ### Example Configuration
 
 Below is an example configuration for this module.
@@ -43,13 +27,6 @@ Below is an example configuration for this module.
 "logging":{
    "FileLogger": {
       "enabled": true,
-      "path": "/etc/twcmanager/log",
-      "mute":{
-         "ChargeSessions": false,
-         "GreenEnergy": false,
-         "SlavePower": false,
-         "SlaveStatus": false,
-         "DebugLogLevelGreaterThan": 8
-      }                 
+      "path": "/etc/twcmanager/log"
    },
 ```

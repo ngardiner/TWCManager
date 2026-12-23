@@ -31,7 +31,6 @@ class Growatt:
     useBatteryAt = None
     useBatteryTill = None
     batteryMaxOutput = None
-    dischargingTill = None
     useBatteryBefore = None
     now = None
 
@@ -148,12 +147,6 @@ class Growatt:
                 return False
         else:
             logger.log(logging.INFO4, "No response from Growatt API")
-
-    def setCacheTime(self, cacheTime):
-        self.cacheTime = cacheTime
-
-    def setTimeout(self, timeout):
-        self.timeout = timeout
 
     def update(self):
         # Update function - determine if an update is required

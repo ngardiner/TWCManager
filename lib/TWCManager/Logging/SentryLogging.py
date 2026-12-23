@@ -15,8 +15,6 @@ class SentryLogging:
     configLogging = None
     status = True
     logger = None
-    mute = {}
-    muteDebugLogLevelGreaterThan = 1
 
     def __init__(self, master):
         # raise ImportError
@@ -31,10 +29,6 @@ class SentryLogging:
         if not self.status or not self.dsn:
             self.master.releaseModule("lib.TWCManager.Logging", "SentryLogging")
             return None
-
-        # Initialize the mute config tree if it is not already
-        self.mute = self.configLogging.get("mute", {})
-        self.muteDebugLogLevelGreaterThan = self.mute.get("DebugLogLevelGreaterThan", 1)
 
         # Initialize Logger
         sentry_logging = LoggingIntegration(

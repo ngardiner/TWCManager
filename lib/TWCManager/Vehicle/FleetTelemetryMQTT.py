@@ -1,7 +1,4 @@
 import logging
-import psycopg2
-import paho.mqtt.client as mqtt
-import threading
 import time
 import json
 from typing import Optional

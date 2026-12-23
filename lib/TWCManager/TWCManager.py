@@ -30,7 +30,6 @@
 import importlib
 import logging
 import os.path
-import math
 import re
 import signal
 import sys
@@ -45,7 +44,6 @@ from TWCManager.TWCMaster import TWCMaster
 from TWCManager.Vehicle.Providers.Order import registerProviders
 from TWCManager.Vehicle.Registry.VIN import vinCheckDigitValid
 import requests
-from enum import Enum
 from TWCManager.Logging.LoggerFactory import LoggerFactory
 
 logging.addLevelName(19, "INFO2")
@@ -123,13 +121,6 @@ modules_available = [
     "Status.HASSStatus",
     "Status.MQTTStatus",
 ]
-
-# Enable support for Python Visual Studio Debugger
-if "DEBUG_SECRET" in os.environ:
-    import ptvsd
-
-    ptvsd.enable_attach(os.environ["DEBUG_SECRET"])
-    ptvsd.wait_for_attach()
 
 ##########################
 # Load Configuration File
@@ -227,7 +218,7 @@ def writePIDFile(settingsPath, fallback="/tmp/TWCManager.pid"):
         return None
 
 
-PIDfile = writePIDFile(config["config"]["settingsPath"])
+writePIDFile(config["config"]["settingsPath"])
 
 # All TWCs ship with a random two-byte TWCID. We default to using 0x7777 as our
 # fake TWC ID. There is a 1 in 64535 chance that this ID will match each real
@@ -247,10 +238,6 @@ fakeTWCID = bytearray(b"\x77\x77")
 #
 # Begin functions
 #
-
-
-def hex_str(s: str):
-    return " ".join("{:02X}".format(ord(c)) for c in s)
 
 
 def hex_str(ba: bytearray):
@@ -667,16 +654,10 @@ msg = bytearray()
 msgLen = 0
 
 numInitMsgsToSend = 10
-msgRxCount = 0
 
 idxSlaveToSendNextHeartbeat = 0
 timeLastkWhDelivered = time.time()
 timeLastkWhSaved = time.time()
-timeLastHeartbeatDebugOutput = 0
-
-webMsgPacked = ""
-webMsgMaxSize = 300
-webMsgResult = 0
 
 timeTo0Aafter06 = 0
 timeToRaise2A = 0
@@ -1108,8 +1089,6 @@ while True:
             # Set msgLen = 0 at start so we don't have to do it on errors below.
             # len($msg) now contains the unescaped message length.
             msgLen = 0
-
-            msgRxCount += 1
 
             # When the sendTWCMsg web command is used to send a message to the
             # TWC, it sets lastTWCResponseMsg = b''.  When we see that here,

@@ -1,4 +1,3 @@
-from datetime import datetime
 import logging
 import re
 import time
@@ -583,8 +582,6 @@ class TWCSlave:
         self.masterHeartbeatData = (
             bytearray(9) if offer is None else self._amps_heartbeat(offer.amps)
         )
-        if len(self.master.getMasterHeartbeatOverride()) >= 7:
-            self.masterHeartbeatData = self.master.getMasterHeartbeatOverride()
 
         self.master.getModulesByType("Interface")[0]["ref"].send(
             bytearray(b"\xfb\xe0")

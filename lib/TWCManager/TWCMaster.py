@@ -128,7 +128,6 @@ class TWCMaster:
     config = None
     consumptionValues = {}
     consumptionAmpsValues = {}
-    debugOutputToFile = False
     generationValues = {}
     lastkWhMessage = time.time()
     lastkWhPoll = 0
@@ -142,7 +141,6 @@ class TWCMaster:
     nextHistorySnap = 0
     # The current five-minute bucket's charger watts: (sum, samples)
     historyBucket = (0.0, 0)
-    overrideMasterHeartbeatData = b""
     protocolVersion = 2
     releasedModules = []
     settings = dict(DEFAULT_SETTINGS)
@@ -169,7 +167,6 @@ class TWCMaster:
 
     def __init__(self, TWCID, config):
         self.config = config
-        self.debugOutputToFile = config["config"].get("debugOutputToFile", False)
         self.TWCID = TWCID
         self.subtractChargerLoad = config["config"].get("subtractChargerLoad", False)
         self.treatGenerationAsGridDelivery = config["config"].get(
@@ -1079,8 +1076,6 @@ class TWCMaster:
         if self.settings["chargeNowTimeEnd"] > 0:
             chargingEndDTM = datetime.fromtimestamp(self.settings["chargeNowTimeEnd"])
             if chargingEndDTM > datetime.now():
-                diff = chargingEndDTM - datetime.now()
-                diffMinutes = int(round(diff.total_seconds() / 60))
                 data["chargeNowTimeEnd"] = datetime.timestamp(chargingEndDTM)
         if self.settings["chargeNowAmps"] > 0:
             data["chargeNowAmps"] = self.settings["chargeNowAmps"]
@@ -1216,9 +1211,6 @@ class TWCMaster:
         latlon[1] = float(self.settings.get("homeLon", 10000))
         return latlon
 
-    def getMasterHeartbeatOverride(self):
-        return self.overrideMasterHeartbeatData
-
     def getMaxAmpsForTargetGridUsage(self, targetA=0):
         # Calculate our current generation and consumption in amps
         generationA = float(self.convertWattsToAmps(self.getGeneration()))
@@ -1330,9 +1322,6 @@ class TWCMaster:
         )
 
         return (total / (phases * len(slavesWithVoltage)), phases)
-
-    def hex_str(self, s: str):
-        return " ".join("{:02X}".format(ord(c)) for c in s)
 
     def hex_str(self, ba: bytearray):
         return " ".join("{:02X}".format(c) for c in ba)

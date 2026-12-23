@@ -19,7 +19,6 @@ class MQTTStatus:
     __carsCharging = {}
     __config = None
     __configMQTT = {}
-    connectionState = 0  # 0 = disconnected/connecting, 1 = connected
     __master = None
     __msgRate = {}
     __msgRatePerTopic = 60
@@ -109,7 +108,6 @@ class MQTTStatus:
                 client.reconnect_delay_set(min_delay=1, max_delay=120)
 
             self.client = client
-            self.connectionState = 0
             self.connected = False
 
             logger.debug(
@@ -127,7 +125,6 @@ class MQTTStatus:
             logger.debug(str(e))
             self.client = None
             self.connected = False
-            self.connectionState = 0
 
     def mqttConnected(self, client, userdata, flags, rc, properties=None):
         """
@@ -137,7 +134,6 @@ class MQTTStatus:
             # The broker may have restarted without its retained messages
             self.__configSent.clear()
             self.connected = True
-            self.connectionState = 1
             self.skipLogged = False
             logger.log(
                 logging.DEBUG2,
@@ -146,7 +142,6 @@ class MQTTStatus:
         else:
             # Non-zero rc means connection was refused.
             self.connected = False
-            self.connectionState = 0
             error_msg = self._get_mqtt_error_message(rc)
             logger.log(
                 logging.INFO4,
@@ -171,7 +166,6 @@ class MQTTStatus:
             rc = extra[1]
 
         self.connected = False
-        self.connectionState = 0
 
         if rc != 0:
             error_msg = self._get_mqtt_error_message(rc)
