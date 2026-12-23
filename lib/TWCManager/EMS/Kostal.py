@@ -89,14 +89,6 @@ class Kostal:
             self.__update()
 
     #
-    # Destructor
-    # Makes sure that an open Modbus-Connection is gracefully closed
-    #
-    def __del(self):
-        if self.modbus.is_open:
-            self.modbus.close()
-
-    #
     # Privat Method for reading Modbus values
     # read registers directly from the inverter via Modbus protocol
     #
