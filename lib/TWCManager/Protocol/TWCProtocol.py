@@ -16,66 +16,7 @@ class TWCProtocol:
         self.master = master
 
     def createMessage(self, packet):
-        # We take some steps to be as autonomous as possible. One of these
-        # steps is to automatically fill in fields where we can likely
-        # determine the correct value
-        if not packet.get("SenderID", None):
-            packet["SenderID"] = bytearray(str(self.master.masterTWCID).encode("utf-8"))
-        if packet.get("Command", "") != "SlaveLinkready":
-            if not packet.get("RecieverID", None):
-                packet["RecieverID"] = bytearray(
-                    str(self.master.getSlaveTWCs()[0].TWCID).encode("utf-8")
-                )
-
-        if packet["Command"] == "Custom":
-            # Send a custom command. This can be dangerous!
-
-            # Let's first check if any dangerous command is sent
-            # Convert CustomCommand to string for comparison if it's bytes
-            custom_cmd = packet["CustomCommand"]
-            if isinstance(custom_cmd, bytearray):
-                custom_cmd = custom_cmd.decode("utf-8", errors="ignore")
-
-            custom_cmd_lower = custom_cmd.lower()
-
-            if custom_cmd_lower.startswith("fc19") or custom_cmd_lower.startswith(
-                "fc1a"
-            ):
-                self.master.lastTWCResponseMsg = bytearray(
-                    b"Command blocked as it may cause your TWC to be permanently disabled!"
-                )
-                return
-
-            if custom_cmd_lower.startswith("fbe8"):
-                self.master.lastTWCResponseMsg = bytearray(
-                    b"Command blocked as it may cause your TWC to crash!"
-                )
-                return
-
-            msg = (
-                packet["CustomCommand"]
-                + packet["SenderID"]
-                + packet["RecieverID"]
-                + bytearray(b"\x00\x00\xa0\x00\x00\x00\x00")
-            )
-            if self.master.protocolVersion == 2:
-                msg += bytearray(b"\x00\x00")
-
-            return msg
-
-        elif packet["Command"] == "GetFirmwareVersion":
-            msg = (
-                bytearray(b"\xfb\x1b")
-                + packet["SenderID"]
-                + packet["RecieverID"]
-                + bytearray(b"\x00\x00\xa0\x00\x00\x00\x00")
-            )
-            if self.master.protocolVersion == 2:
-                msg += bytearray(b"\x00\x00")
-
-            return msg
-
-        elif packet["Command"] == "SlaveHeartbeat":
+        if packet["Command"] == "SlaveHeartbeat":
             msg = (
                 bytearray(b"\xfd\xe0")
                 + packet["SenderID"]

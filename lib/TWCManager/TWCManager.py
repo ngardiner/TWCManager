@@ -1098,25 +1098,6 @@ while True:
             # len($msg) now contains the unescaped message length.
             msgLen = 0
 
-            # When the sendTWCMsg web command is used to send a message to the
-            # TWC, it sets lastTWCResponseMsg = b''.  When we see that here,
-            # set lastTWCResponseMsg to any unusual message received in response
-            # to the sent message.  Never set lastTWCResponseMsg to a commonly
-            # repeated message like master or slave linkready, heartbeat, or
-            # voltage/kWh report.
-            if (
-                master.lastTWCResponseMsg == b""
-                and msg[0:2] != b"\xfb\xe0"
-                and msg[0:2] != b"\xfd\xe0"
-                and msg[0:2] != b"\xfc\xe1"
-                and msg[0:2] != b"\xfb\xe2"
-                and msg[0:2] != b"\xfd\xe2"
-                and msg[0:2] != b"\xfb\xeb"
-                and msg[0:2] != b"\xfd\xeb"
-                and msg[0:2] != b"\xfd\xe0"
-            ):
-                master.lastTWCResponseMsg = msg
-
             logger.log(
                 logging.INFO9,
                 "Rx@" + ": (" + hex_str(ignoredData) + ") " + hex_str(msg) + "",

@@ -504,13 +504,6 @@ def CreateHTTPHandlerClass(master):
                 json_data = json.dumps(master.settings["consumptionOffset"])
                 self.wfile.write(json_data.encode("utf-8"))
 
-            elif self.url.path == "/api/getLastTWCResponse":
-                self.send_response(200)
-                self.send_header("Content-type", "text/plain")
-                self.end_headers()
-
-                self.wfile.write(str(master.lastTWCResponseMsg).encode("utf-8"))
-
             elif self.url.path == "/api/getPolicy":
                 self.send_response(200)
                 self.send_header("Content-type", "application/json")
@@ -970,53 +963,6 @@ def CreateHTTPHandlerClass(master):
                     )
                 )
 
-            elif self.url.path == "/api/sendDebugCommand":
-                success, data, error_msg = APIValidator.validate_json(self.post_data)
-                if not success:
-                    self.send_response(400)
-                    self.end_headers()
-                    self.wfile.write(json.dumps({"error": error_msg}).encode("utf-8"))
-                    return
-
-                # Validate required field
-                command_name = data.get("commandName", "")
-                if not command_name or not isinstance(command_name, str):
-                    self.send_response(400)
-                    self.end_headers()
-                    self.wfile.write(
-                        json.dumps(
-                            {"error": "commandName is required and must be a string"}
-                        ).encode("utf-8")
-                    )
-                    return
-
-                packet = {"Command": command_name}
-                if command_name == "Custom":
-                    custom_cmd = data.get("customCommand", "")
-                    if not custom_cmd or not isinstance(custom_cmd, str):
-                        self.send_response(400)
-                        self.end_headers()
-                        self.wfile.write(
-                            json.dumps(
-                                {
-                                    "error": "customCommand is required when Command is Custom"
-                                }
-                            ).encode("utf-8")
-                        )
-                        return
-                    packet["CustomCommand"] = custom_cmd
-
-                # Clear last TWC response, so we can grab the next response
-                master.lastTWCResponseMsg = bytearray()
-
-                # Send packet to network
-                master.sendRS485(
-                    master.getModuleByName("TWCProtocol").createMessage(packet)
-                )
-
-                self.send_response(204)
-                self.end_headers()
-
             elif self.url.path == "/api/sendStartCommand":
                 master.sendStartCommand()
                 self.send_response(200)
@@ -1392,10 +1338,6 @@ def CreateHTTPHandlerClass(master):
 
             self.fields = urllib.parse.parse_qs(self.post_data.decode("utf-8"))
 
-            if self.url.path == "/debug/saveToggle":
-                self.process_save_settings("debug_toggle")
-                return
-
             if self.url.path == "/schedule/save":
                 # User has submitted schedule.
                 self.process_save_schedule()
@@ -1662,7 +1604,7 @@ def CreateHTTPHandlerClass(master):
                     scheduledAmpsFlexStart=int(late),
                 )
 
-        def process_save_settings(self, page="settings"):
+        def process_save_settings(self):
             # This function will write the settings submitted from the settings
             # page to the settings dict, before triggering a write of the settings
             # to file
@@ -1707,15 +1649,6 @@ def CreateHTTPHandlerClass(master):
             with master.settingsLock:
                 if int(master.settings.get("nonScheduledAction", 1)) > 1:
                     master.settings["nonScheduledAmpsMax"] = 0
-
-            # If triggered from the Debug page (not settings page), we need to
-            # set certain settings to false if they were not seen in the
-            # request data - This is because Check Boxes don't have a value
-            # if they aren't set
-            if page == "debug_toggle":
-                if "enableDebugCommands" not in self.fields:
-                    with master.settingsLock:
-                        master.settings["enableDebugCommands"] = 0
 
             # Save Settings
             master.queue_background_task({"cmd": "saveSettings"})
