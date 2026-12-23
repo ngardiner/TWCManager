@@ -34,6 +34,9 @@ possible.
   finish while sharing it.
 - A car with no battery reading is assumed to be empty, so it starts early
   rather than finishing late.
+- A car whose own charger is slower than its EVSE is planned at its own rate,
+  once the Tesla API or BLE has read it charging on an EVSE that offered more
+  than it could take. TWCManager remembers that rate across restarts.
 - A car slows its own charging above 92%, sooner on a faster circuit, and its
   last point takes up to an hour, so a target above 92% gets extra time. Once
   a car is charging toward its target, the plan uses the car's own time to

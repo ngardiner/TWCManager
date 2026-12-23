@@ -19,6 +19,9 @@ logger = logging.getLogger(__name__.split(".")[0] + ".Vehicle.Registry")
 
 HOME_AMPS_KEPT = 5
 PACK_SPAN, PACK_KWH = 10, (20, 200)  # level points an estimate needs; believable kWh
+# Believable amps for a car's own maximum: J1772's lowest pilot to the
+# largest AC onboard charger, 80 A
+MAX_AMPS = (6, 80)
 
 
 def _number(value: Any, above: float = -math.inf) -> bool:
@@ -106,6 +109,9 @@ class Vehicle:
         # level, its plug event, the pack learned before it and the latest
         # (energy, level)
         self.packKWh: Optional[float] = None
+        # The car's own AC maximum (amps) as last seen: its charger is fixed,
+        # and a car waiting on an idle pilot does not show it
+        self.maxAmps: Optional[float] = None
         self._session: Optional[tuple] = None
 
     # Fields

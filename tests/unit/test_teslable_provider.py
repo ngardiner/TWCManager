@@ -107,3 +107,20 @@ def test_charge_state_reports_time_to_full_in_hours():
         "chargeState": {"minutesToFullCharge": 90}
     }
     assert ble.get_charge_state(VIN)["timeToFullCharge"] == 1.5
+
+
+def test_a_ble_read_teaches_the_cars_maximum_it_keeps_on_an_idle_pilot():
+    # The pilot and the car's request in one read are one report: 16 A
+    # under 32 A is the car's own maximum, still its range at the idle 6 A
+    from TWCManager.Vehicle import Presence
+
+    ble, reg, master = make()
+    (p,) = ble.providers()
+    reg.onObserve = lambda *a: Presence.noteObservation(master, *a)
+    v = reg.getOrCreate(VIN, "t")
+    ble._claimUnproven(v)
+    for pilot, most in [(32, 16), (6, 6)]:
+        state = {"chargerPilotCurrent": pilot, "chargeCurrentRequestMax": most}
+        ble._fetch_state_json = lambda vin, kind, s=state: {"chargeState": s}
+        assert p.fetch(v, "availableCurrent")
+    assert p.ampsRange(v) == (1, 16)

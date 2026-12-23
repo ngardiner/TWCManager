@@ -1,1 +1,1 @@
-Plan flex start per car on every kind of install, and offer it on the Schedule page. Each car's pack size is learned from its charging. Planning allows for the slowdown near full, and uses the car's own time to full once it is charging.
+Plan flex start per car on every kind of install, and offer it on the Schedule page. Each car's pack size and top charging rate are learned from its charging. Planning allows for the slowdown near full, and uses the car's own time to full once it is charging.

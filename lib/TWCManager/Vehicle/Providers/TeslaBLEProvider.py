@@ -62,10 +62,12 @@ class TeslaBLEProvider(Provider):
         result = self._get(vin, field)
         if result is None and allowWake and self.ble.wakeVehicle(vin):
             result = self._get(vin, field)
-        # A None is "not reported", not a reading
+        # A None is "not reported", not a reading. One read is one report,
+        # so its fields share a stamp
+        at = self.master.vehicleRegistry.now()
         for k, v in (result or {}).items():
             if v is not None and k in self.FIELDS:
-                vehicle.observe(k, v, self.name)
+                vehicle.observe(k, v, self.name, at=at)
         return (result or {}).get(field) is not None
 
     # Command methods: one tesla-control command each, classified by

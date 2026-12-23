@@ -466,3 +466,42 @@ def test_an_overridden_scheduled_charging_limit_is_the_target(
     requests = ChargeRequests(m)
     requests.update(_at(21), None)
     assert requests.status()[0]["target"] == target
+
+
+PILOT, MOST = "availableCurrent", "chargeCurrentRequestMax"
+
+
+@pytest.mark.parametrize(
+    "reports, amps",
+    [
+        # Seen once at 16 A under a 32 A pilot, then waiting on the idle
+        # pilot, where it reports the pilot's 6 A
+        ([(1, PILOT, 32), (1, MOST, 16), (2, PILOT, 6), (2, MOST, 6)], 16),
+        # The Tesla API's order: a dropped offer's 6 A request comes before
+        # its pilot, while the 32 A pilot is the last read's. Nothing learned
+        ([(1, MOST, 32), (1, PILOT, 32), (2, MOST, 6), (2, PILOT, 6)], 32),
+        # A higher maximum replaces a lower one, and a lower never replaces it
+        ([(1, PILOT, 20), (1, MOST, 12), (2, PILOT, 32), (2, MOST, 16)], 16),
+        ([(1, PILOT, 32), (1, MOST, 16), (2, PILOT, 20), (2, MOST, 12)], 16),
+    ],
+)
+def test_a_cars_own_maximum_once_seen_plans_it_while_it_waits(
+    monkeypatch, reports, amps
+):
+    # After a restart, 70% -> 90% of 100 kWh, less 10% lost, at the amps
+    # learned, else the point's 32 A, plus the margin
+    m = _master(monkeypatch)
+    m.vehicleRegistry.onObserve = lambda *a: Presence.noteObservation(m, *a)
+    car = _car(m)
+    for at, field, value in reports:
+        car.observe(field, value, "t", at=at)
+    assert ({"cmd": "saveSettings"} in m.queued) is (amps != 32)
+    saved = json.loads(json.dumps(m.vehicleRegistry.toJSON()))
+    m = _master(monkeypatch, limit=90)
+    m.vehicleRegistry.load(saved)
+    _car(m, 70)
+    requests = ChargeRequests(m)
+    requests.update(_at(23, 0), None)
+    need = timedelta(hours=20 * 1000 / 0.9 / (amps * V))
+    start = requests.status()[0]["plannedStart"]
+    assert abs(start - (TUE_7 - timedelta(minutes=15) - need)) < timedelta(seconds=1)
