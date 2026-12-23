@@ -1,0 +1,8 @@
+{
+  "name": "twcmanager-js-tests",
+  "private": true,
+  "description": "Test-only packages for tests/js; TWCManager itself uses none",
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  }
+}

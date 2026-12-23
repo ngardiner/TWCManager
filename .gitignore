@@ -17,3 +17,4 @@ test-results/
 .claude/settings.local.json
 .claude/worktrees/
 .venv/
+node_modules/
