@@ -838,25 +838,29 @@ if "PYTEST_CURRENT_TEST" in os.environ:
 shutdownRequested = False
 
 
-def sigterm_to_keyboard_interrupt(signum, frame):
-    # systemd stop/restart sends SIGTERM. Take the same graceful shutdown
-    # path as Ctrl-C: save settings, drain stop-charging commands, then wait
-    # (bounded) for background tasks. A second SIGTERM kills immediately.
-    # The flag backs up the exception: an except clause that fails while
-    # handling it would otherwise turn the shutdown into an ordinary error.
+def requestShutdown(signum, frame):
+    # systemd stop/restart sends SIGTERM; Ctrl-C sends SIGINT. Either saves
+    # settings, drains stop-charging commands, then waits (bounded) for
+    # background tasks. A second signal kills immediately.
+    # A flag the loop polls rather than a raised exception: the handler runs
+    # wherever the main thread happens to be, and a library that swallows
+    # every exception (sentry_sdk's logging hook does) would lose it.
     global shutdownRequested
     shutdownRequested = True
-    signal.signal(signal.SIGTERM, signal.SIG_DFL)
-    raise KeyboardInterrupt
+    signal.signal(signum, signal.SIG_DFL)
 
 
-signal.signal(signal.SIGTERM, sigterm_to_keyboard_interrupt)
+signal.signal(signal.SIGTERM, requestShutdown)
+signal.signal(signal.SIGINT, requestShutdown)
 
 logger.info("Starting main event loop...")
 logger.info("=" * 70)
 
 timeLastLoopTop = time.monotonic()
 while True:
+    if shutdownRequested:
+        logger.info("Exiting after background tasks complete...")
+        break
     try:
         # In this area, we always send a linkready message when we first start.
         # Whenever there is no data available from other TWCs to respond to,
@@ -1870,25 +1874,13 @@ while True:
                 if foundMsgMatch == False:
                     logger.info("***UNKNOWN MESSAGE from master: " + hex_str(msg))
 
-    except KeyboardInterrupt:
-        logger.info("Exiting after background tasks complete...")
-        break
-
     except Exception as e:
         # Print info about unhandled exceptions, then continue.  Search for
         # 'Traceback' to find these in the log.
         traceback.print_exc()
         logger.info("Unhandled Exception:" + traceback.format_exc())
-        if shutdownRequested:
-            # SIGTERM arrived and an exception handler lost it on the way.
-            logger.info("Exiting after background tasks complete...")
-            break
         # Sleep 5 seconds so the user might see the error.
-        try:
-            time.sleep(5)
-        except KeyboardInterrupt:
-            logger.info("Exiting after background tasks complete...")
-            break
+        time.sleep(5)
         # The 5 s sleep was deliberate; don't report it as a main loop stall.
         timeLastLoopTop = time.monotonic()
 

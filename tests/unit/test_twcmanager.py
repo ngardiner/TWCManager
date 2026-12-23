@@ -17,7 +17,8 @@ def _loop_source():
     # The serial loop: from the outer "while True:" to the shutdown
     source = _launcher_source()
     start = source.index("\nwhile True:")
-    return source[start : source.index("shutdownRequested", start)]
+    end = source.index('master.getModuleByName("Policy").stop()', start)
+    return source[start:end]
 
 
 class TestPIDFile:
