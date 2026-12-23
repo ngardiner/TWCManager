@@ -227,8 +227,11 @@ class ChargeRequests:
         found = self._demands(now, rules, supply)
         demands = [car.demand for car in found.values() if car.demand]
         waits = Planner.slack(demands, supply, now)
-        # A latch lasts while its rule still has the window it ends with
-        ends = {r.id: {w.end for w in windows(r, now)} for r in rules}
+        # A latch lasts while its rule is late and the window it ends with
+        # has opened, in real time across a clock change
+        late = [r for r in rules if r.timing == "late"]
+        opened = lambda w: between(w.start, now) >= datetime.timedelta()
+        ends = {r.id: {w.end for w in windows(r, now) if opened(w)} for r in late}
         kept = {}
         for key, latch in latches.items():
             car = found.get((key, latch.rule))

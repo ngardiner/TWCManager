@@ -204,14 +204,26 @@ def test_a_shared_budget_is_planned_in_the_watts_it_offers(monkeypatch):
     assert abs(start - (TUE_7 - timedelta(minutes=15) - need)) < timedelta(seconds=1)
 
 
-def test_a_deadline_moved_earlier_ends_the_latch_at_the_new_one(monkeypatch):
+@pytest.mark.parametrize(
+    "change, at",
+    [
+        # A deadline moved earlier ends the latch at the new one
+        ({"scheduledAmpsEndHour": 5}, _at(5, 30)),
+        # A start moved later than now: the car waits for it
+        ({"scheduledAmpsStartHour": 1}, _at(0, 30)),
+        # A start rule leaves the car to the site policy
+        ({"scheduledAmpsFlexStart": 0}, _at(23, 50)),
+    ],
+)
+def test_a_latch_ends_when_its_window_no_longer_holds_now(monkeypatch, change, at):
     m = _master(monkeypatch)
     _car(m, 20)
     requests = ChargeRequests(m)
     requests.update(_at(23, 45), None)
-    m.settings["scheduledAmpsEndHour"] = 5
-    requests.update(_at(5, 30), None)
+    m.settings.update(change)
+    requests.update(at, None)
     assert requests.holds == {}
+    assert m.settings["chargeRequests"] == {"latches": {}}
 
 
 @pytest.fixture
