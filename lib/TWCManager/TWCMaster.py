@@ -988,7 +988,7 @@ class TWCMaster:
             {k: v.isoformat() if isinstance(v, datetime) else v for k, v in r.items()}
             for r in requests
         ]
-        minute = lambda hour: int(hour * 60) if hour >= 0 else -1
+        minute = lambda hour: round(hour * 60) if hour >= 0 else -1
         schedule = {
             "enabled": bool(self.chargeRequests.rules()),
             "amps": self.getScheduledAmpsMax(),

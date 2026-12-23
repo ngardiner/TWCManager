@@ -137,3 +137,19 @@ def test_the_form_and_the_api_store_the_same_monday_2230_to_0615_late_schedule()
     assert form["scheduledAmpsFlexStart"] == 1
     assert form["hourResumeTrackGreenEnergy"] == 9
     assert "Schedule" not in form
+
+
+def test_schedule_minutes_read_back_as_set():
+    # Stored as hours, 123 / 60 * 60 is 122.99999999999999
+    from TWCManager.TWCMaster import TWCMaster
+
+    master = TWCMaster("AB", {"config": {"wiringMaxAmpsAllTWCs": 32}})
+    master.getModuleByName = Mock()
+    master.getChargerLoad = master.getConsumption = master.getGeneration = Mock(
+        return_value=0
+    )
+    body = {"enabled": True, "startingMinute": 123, "endingMinute": 245}
+    body.update(amps=16, monday=True)
+    _post(master, "/api/setScheduledChargingSettings", json.dumps(body).encode())
+    schedule = master.getStatus()["ScheduledCharging"]
+    assert (schedule["startingMinute"], schedule["endingMinute"]) == (123, 245)
