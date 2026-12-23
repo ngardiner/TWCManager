@@ -1,4 +1,5 @@
 import copy
+import datetime
 import logging
 import time
 import threading
@@ -100,11 +101,15 @@ class Policy:
 
         # Override Charge Policy if specified
         config_policy = self.config.get("policy")
+        overriding = []  # entries that, while active, hold no car to its request
         if config_policy:
             if len(config_policy.get("override", [])) > 0:
                 # Policy override specified, just override in place without processing the
                 # extensions
                 self.charge_policy = config_policy.get("override")
+                names = [p.get("name") for p in self.charge_policy]
+                if "Scheduled Charging" in names:
+                    overriding = self.charge_policy[: names.index("Scheduled Charging")]
             else:
                 config_extend = config_policy.get("extend", {})
 
@@ -131,6 +136,7 @@ class Policy:
                 #   Emergency - Inserted at the beginning
                 for name, position in [("after", 3), ("before", 1), ("emergency", 0)]:
                     self.charge_policy[position:position] = config_extend.get(name, [])
+                overriding = config_extend.get("emergency", [])
 
             # Set the Policy Check Interval if specified
             policy_engine = config_policy.get("engine")
@@ -139,6 +145,11 @@ class Policy:
                     self.policyCheckInterval = self._parseInterval(
                         policy_engine.get("policyCheckInterval")
                     )
+        # An entry's own mark wins. Only True is filled in, so an unmarked
+        # default entry still equals its default_policy original
+        named = [p for p in self.charge_policy if p.get("name") == "Charge Now"]
+        for entry in overriding + named:
+            entry.setdefault("overrides_requests", True)
         self._battery = "minBatteryLevelAtHome" in repr(self.charge_policy)
 
     @staticmethod
@@ -347,6 +358,15 @@ class Policy:
                 except Exception:
                     continue
 
+        # Before limitOverride reads the amps, which include held cars'
+        requests = self.master.chargeRequests
+        blockedBy = policy["name"] if policy.get("overrides_requests") else None
+        try:
+            requests.update(datetime.datetime.now(), blockedBy)
+        except Exception:
+            # Limits and departure restores must still run this pass
+            logger.exception("Charge requests failed; holding no car this pass")
+            requests.drop()
         # If a charge limit is defined for this policy, apply it
         limit = limit = self.policyValue(policy.get("charge_limit", -1))
         # limitOverride lowers the charge limit below current SOC to force the car

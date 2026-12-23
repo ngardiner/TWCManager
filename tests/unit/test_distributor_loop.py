@@ -1,9 +1,12 @@
 """distributeEVSEPower admits points while their minimums fit, drawing
 points first, then shares the power among them at one water level."""
 
+from types import SimpleNamespace
+
 import pytest
 
 from TWCManager import TWCMaster as T
+from TWCManager.ChargeRules.Requests import Hold
 from TWCManager.EVSEInstance.EVSEInstance import EVSEInstance
 from TWCManager.TWCMaster import TWCMaster
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
@@ -28,17 +31,28 @@ class Point(EVSEInstance):
         self.target = watts
 
 
-def _master(points, amps, gen3=None, willing=(), monkeypatch=None):
-    # willing: the keys of the cars that would charge if started
+def _requests(holds):
+    # holds: watts by car key
+    holds = {k: Hold(w, None, "r") for k, w in holds.items()}
+    return SimpleNamespace(
+        holds=holds, heldWatts=lambda: sum(h.watts for h in holds.values())
+    )
+
+
+def _master(
+    points, amps, gen3=None, willing=(), monkeypatch=None, holds={}, wiring=400
+):
+    # willing: the keys of the cars that would charge if started; holds:
+    # watts by car key. Wiring for 400 A: no budget but the feed binds
     m = TWCMaster.__new__(TWCMaster)
-    # Wiring for 400 A: no budget but the feed binds
     m.config = {
         "config": {
             "defaultVoltage": V,
             "numberOfPhases": 1,
-            "wiringMaxAmpsAllTWCs": 400,
+            "wiringMaxAmpsAllTWCs": wiring,
         }
     }
+    m.chargeRequests = _requests(holds)
     m.vehicleRegistry = VehicleRegistry(m.config)
     for key in willing:
         m.vehicleRegistry.getOrCreate(key, "t")
@@ -47,7 +61,7 @@ def _master(points, amps, gen3=None, willing=(), monkeypatch=None):
     m.getModuleByName = lambda n: gen3 if n == "Gen3TWCs" else None
     m.getVoltageMeasurement = lambda: (V, 1)
     m.chargingPoints = lambda: points
-    m.getMaxAmpsToDivideAmongSlaves = lambda: amps
+    m.maxAmpsToDivideAmongSlaves = m.limitAmpsToDivideAmongSlaves = amps
     m.distributeEVSEPower()
     return m
 
@@ -197,3 +211,86 @@ def test_an_arrival_gets_only_what_the_others_draw_leaves(kind):
         _master([a, b], feed, Gen3())
         seen.append(amps([a, b]))
     assert seen == [[24, 6], [24, 8], [24, 18], [24, 24]]
+
+
+def test_a_held_car_keeps_its_rate_and_the_other_gets_what_is_left():
+    # 16 A to share, neither drawing yet. Unheld they would take 8 A each.
+    # a, though listed last, is held at 12 A and seated first: only 4 A is
+    # left, under b's 5 A minimum, so b is not admitted and a takes all 16
+    a, b = Point("a", 5, 32), Point("b", 5, 32)
+    a.reportedAmpsActual = b.reportedAmpsActual = 0
+    _master([b, a], 16, holds={"a": 12 * V})
+    assert amps([a, b]) == [16, 0]
+
+
+@pytest.mark.parametrize("supply, expected", [(30, [20, 10]), (50, [25, 25])])
+def test_a_held_car_keeps_its_rate_and_shares_in_surplus_above_it(supply, expected):
+    # The hold is a floor, not a cap
+    a, b = Point("a", 5, 32), Point("b", 5, 32)
+    _master([a, b], supply, holds={"a": 20 * V})
+    assert amps([a, b]) == expected
+
+
+def test_holds_that_exceed_the_supply_share_it_rather_than_shut_one_car_out():
+    # The wiring caps the supply below the held 32 A
+    a, b = Point("a", 5, 32), Point("b", 5, 32)
+    _master([a, b], 0, holds={"a": 16 * V, "b": 16 * V}, wiring=24)
+    assert amps([a, b]) == [12, 12]
+
+
+def test_held_cars_given_just_their_total_are_both_seated():
+    # The supply is the held watts in amps, and back: a rounding of the
+    # total must not leave the second car an ulp short of its floor
+    a, b = Point("a", 5, 32), Point("b", 5, 32)
+    a.reportedAmpsActual = b.reportedAmpsActual = 0
+    _master([a, b], 4040 / V, holds={"a": 1540, "b": 2500})
+    assert [round(p.target) for p in (a, b)] == [1540, 2500]
+
+
+def test_holds_at_minimums_a_budget_cannot_fit_raise_nothing():
+    # Two Gen3 units held at their 6 A minimums on a 10 A circuit: no part
+    # above a minimum to scale, and the car beside them is still served
+    class Gen3:
+        maxPower = 10 * V
+
+    g = [Point("g%d" % i, 6, 48, controllers=["Gen3TWCs"]) for i in range(2)]
+    car = Point("v", 5, 32, controllers=["VehicleEndpoints"])
+    _master(g + [car], 60, Gen3(), holds={"g0": 6 * V, "g1": 6 * V})
+    assert amps(g + [car]) == [6, 6, 32]
+
+
+def test_a_hold_on_a_gen3_draws_on_its_own_budget():
+    # a on a Gen3 held at 20 A, b on 12 A of Gen2 wiring waiting to start,
+    # 20 A offered: a's hold is weighed against its own circuit, not wiring
+    # it does not use, so it keeps all 20 A. Each car is planned against its
+    # own circuit only
+    class Gen3:
+        maxPower = 32 * V
+
+    a = Point("a", 6, 48, controllers=["Gen3TWCs"])
+    b = Point("b", 5, 32)
+    b.reportedAmpsActual = 0
+    m = _master([a, b], 20, Gen3(), holds={"a": 20 * V}, wiring=12)
+    assert amps([a, b]) == [20, 0]
+    assert [m.pointFacts[k].budgets for k in "ab"] == [{"Gen3TWCs"}, {"Gen2TWCs"}]
+
+
+@pytest.mark.parametrize(
+    "held, grid, limit, expected",
+    [
+        (20, None, 0, 20),  # the held total raises the policy's 0
+        # A green policy lifts the limit to the wiring; the grid allowance
+        # still caps held cars
+        (20, 16, 400, 16),
+    ],
+)
+def test_supply_is_raised_to_the_held_total_within_the_grid_allowance(
+    held, grid, limit, expected
+):
+    m = TWCMaster.__new__(TWCMaster)
+    m.config = {"config": {"wiringMaxAmpsAllTWCs": 400}}
+    m.getVoltageMeasurement = lambda: (V, 1)
+    m.chargeRequests = _requests({"a": held * V} if held else {})
+    m.maxAmpsToDivideAmongSlaves, m.limitAmpsToDivideAmongSlaves = 0, limit
+    m.gridAllowanceAmps = grid
+    assert m.getMaxAmpsToDivideAmongSlaves() == expected

@@ -6,6 +6,7 @@ import pytest
 from TWCManager.Vehicle.Reconcile.Desired import AMPS
 from TWCManager.EVSEInstance.VehicleEndpoint import VehicleEndpoint, vehicleEndpoints
 from TWCManager.EVSEInstance.ChargingPoint import ChargingPoint, groupEndpoints
+from TWCManager.ChargeRules.Requests import ChargeRequests
 from TWCManager.TWCMaster import TWCMaster
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
 from tests.unit.gen2_helpers import CONFIG
@@ -45,7 +46,7 @@ def test_target_goes_to_the_local_member_only_when_present():
 def distributor(points, amps):
     # Wiring for 400 A: no budget but the feed binds
     m = TWCMaster.__new__(TWCMaster); m.config = {"config": {"defaultVoltage": 240, "numberOfPhases": 1, "wiringMaxAmpsAllTWCs": 400}}
-    m.getModuleByName = lambda n: None; m.vehicleRegistry = VehicleRegistry(m.config)
+    m.getModuleByName = lambda n: None; m.vehicleRegistry = VehicleRegistry(m.config); m.chargeRequests = ChargeRequests(m)
     m.chargingPoints = lambda: points; m.getMaxAmpsToDivideAmongSlaves = lambda: amps; return m
 
 def test_stopped_car_stays_one_point():

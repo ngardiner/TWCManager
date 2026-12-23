@@ -5,6 +5,7 @@ import logging
 from typing import Any, List, Optional, Tuple
 
 from .Providers.Capability import SET_CHARGE_LIMIT
+from .Providers.Provider import ownMaxAmps
 from .Registry.Fields import TELEMETRY_SOURCES
 
 logger = logging.getLogger(__name__.split(".")[0] + ".Vehicle.Presence")
@@ -162,6 +163,21 @@ def noteObservation(master, vehicle, field, obs, previous) -> None:
         if obs.source in _TWC_SOURCES and None not in (obs.value, before):
             if obs.value < flowing <= before:
                 vehicle.mark("drawStop", at)
+    elif field == "chargeEnergyAdded":
+        # Read as the energy lands: a level from the same read stored after
+        # it shows less rise, so a larger pack, which only starts early. Read
+        # outside the vehicle's leaf lock: a race only begins a session early
+        energy, level = vehicle.value(field), vehicle.value("batteryLevel")
+        since = max(vehicle.markAt("plugIn"), vehicle.markAt("unplug"))
+        if vehicle.notePack(energy, level, since):
+            master.queue_background_task({"cmd": "saveSettings"})
+    elif field in ("availableCurrent", "chargeCurrentRequestMax"):
+        # Kept across restarts: a car waiting on an idle pilot does not show
+        # it. The pilot caps it too, so the largest seen is the car's own
+        most = ownMaxAmps(vehicle, together=True)
+        if most and most > (vehicle.maxAmps or 0):
+            vehicle.maxAmps = most
+            master.queue_background_task({"cmd": "saveSettings"})
     elif field in _PLUGS:
         plugged = _plugEvidence(vehicle, field, obs, inside(master, vehicle))
         # A feed's retained copy, redelivered on a reconnect, is no plug event

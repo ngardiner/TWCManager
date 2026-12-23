@@ -687,6 +687,8 @@ class TeslaBLE:
         if not cs:
             logger.debug(f"BLE state charge: no chargeState in response for {vin}")
             return None
+        # The car counts minutes; the registry, like every other source, hours
+        minutes = cs.get("minutesToFullCharge")
         return {
             "batteryLevel": cs.get("batteryLevel"),
             "chargeLimit": cs.get("chargeLimitSoc"),
@@ -698,7 +700,7 @@ class TeslaBLE:
             "voltage": cs.get("chargerVoltage"),
             "phases": cs.get("chargerPhases"),
             "scheduledChargingPending": cs.get("scheduledChargingPending"),
-            "timeToFullCharge": cs.get("timeToFullCharge"),
+            "timeToFullCharge": None if minutes is None else minutes / 60,
             "chargeEnergyAdded": cs.get("chargeEnergyAdded"),
         }
 

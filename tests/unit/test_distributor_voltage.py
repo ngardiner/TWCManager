@@ -15,6 +15,7 @@ from unittest.mock import MagicMock, Mock
 
 from TWCManager.EVSEInstance.EVSEInstance import EVSEInstance
 from TWCManager.EVSEInstance.Gen2TWC import Gen2TWC
+from TWCManager.ChargeRules.Requests import ChargeRequests
 from TWCManager.TWCMaster import TWCMaster
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry
 
@@ -43,6 +44,7 @@ def _master(evses, amps, slaves, config):
     m = TWCMaster.__new__(TWCMaster)
     m.config = {"config": dict({"wiringMaxAmpsAllTWCs": 80}, **config)}
     m.vehicleRegistry = VehicleRegistry(m.config)
+    m.chargeRequests = ChargeRequests(m)
     ctrl = MagicMock()
     ctrl.maxPower = 100000
     # A non-Gen2 controller makes the distributor run.

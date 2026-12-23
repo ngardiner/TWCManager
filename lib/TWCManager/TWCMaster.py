@@ -18,6 +18,8 @@ import random
 import requests
 import bisect
 import itertools
+from TWCManager.ChargeRules.Requests import ChargeRequests, PointFact
+from TWCManager.ChargeRules.Rule import DAYS, number
 from TWCManager.Logging.LoggerFactory import LoggerFactory
 from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry, isAnonKey
 from TWCManager.Vehicle.Providers.Order import ProviderOrder
@@ -94,19 +96,20 @@ def _budgetsOf(point, budgets) -> set:
     return budgets.keys() & {"all", *point.controllers}
 
 
-def waterLevel(points, watts) -> dict:
-    # Each point at clamp(L, min, max) amps at its own voltage, L such that
+def waterLevel(points, watts, floors=None) -> dict:
+    # Each point at clamp(L, low, max) amps at its own voltage, L such that
     # the watts sum to watts, or all at maximum: one pass up the sorted
-    # limits, the sum climbing at the slope of the points between theirs
-    span = {
-        p: [p.convertWattsToAmps(w) for w in (p.minPower, p.maxPower)] for p in points
-    }
+    # limits, the sum climbing at the slope of the points between theirs.
+    # A point's low is its minimum, or its floor where that is higher
+    floors = floors or {}
+    low = {p: min(max(p.minPower, floors.get(p, 0)), p.maxPower) for p in points}
+    span = {p: [p.convertWattsToAmps(w) for w in (low[p], p.maxPower)] for p in points}
     marks = sorted(
         (a, p.convertAmpsToWatts(sign))
         for p in points
         for a, sign in zip(span[p], (1, -1))
     )
-    level, used, slope = marks[0][0], sum(p.minPower for p in points), 0
+    level, used, slope = marks[0][0], sum(low.values()), 0
     for amps, change in marks:
         if used + slope * (amps - level) >= watts:
             level += (watts - used) / slope if slope else 0
@@ -129,6 +132,9 @@ class TWCMaster:
     consumptionValues = {}
     consumptionAmpsValues = {}
     generationValues = {}
+    # What the house's draw leaves of maxAmpsAllowedFromGrid (the wiring's
+    # amps when that is not set); None until first measured
+    gridAllowanceAmps = None
     lastkWhMessage = time.time()
     lastkWhPoll = 0
     lastSaveFailed = 0
@@ -141,6 +147,8 @@ class TWCMaster:
     nextHistorySnap = 0
     # The current five-minute bucket's charger watts: (sum, samples)
     historyBucket = (0.0, 0)
+    # Each car's charging point as the planner needs it (ChargeRules.PointFact)
+    pointFacts = {}
     protocolVersion = 2
     releasedModules = []
     settings = dict(DEFAULT_SETTINGS)
@@ -196,6 +204,7 @@ class TWCMaster:
         # The launcher builds it after settings and modules load
         self.watch = None
         self.heldLimits = HeldLimits(self)
+        self.chargeRequests = ChargeRequests(self)
         self.providerOrder = ProviderOrder(self)
         self.providerOrder.register(Gen2TWCProvider(self))
         self.vehicleRegistry.providerOrder = self.providerOrder
@@ -334,48 +343,7 @@ class TWCMaster:
         return match
 
     def checkScheduledCharging(self):
-        # Check if we're within the hours we must use scheduledAmpsMax instead
-        # of nonScheduledAmpsMax
-        blnUseScheduledAmps = 0
-        ltNow = time.localtime()
-        hourNow = ltNow.tm_hour + (ltNow.tm_min / 60)
-        timeSettings = self.getScheduledAmpsTimeFlex()
-        startHour = timeSettings[0]
-        endHour = timeSettings[1]
-        daysBitmap = timeSettings[2]
-
-        if (
-            self.getScheduledAmpsMax() > 0
-            and startHour > -1
-            and endHour > -1
-            and daysBitmap > 0
-        ):
-            if startHour > endHour:
-                # We have a time like 8am to 7am which we must interpret as the
-                # 23-hour period after 8am or before 7am. Since this case always
-                # crosses midnight, we only ensure that scheduledAmpsDaysBitmap
-                # is set for the day the period starts on. For example, if
-                # scheduledAmpsDaysBitmap says only schedule on Monday, 8am to
-                # 7am, we apply scheduledAmpsMax from Monday at 8am to Monday at
-                # 11:59pm, and on Tuesday at 12am to Tuesday at 6:59am.
-                yesterday = ltNow.tm_wday - 1
-                if yesterday < 0:
-                    yesterday += 7
-                if (hourNow >= startHour and (daysBitmap & (1 << ltNow.tm_wday))) or (
-                    hourNow < endHour and (daysBitmap & (1 << yesterday))
-                ):
-                    blnUseScheduledAmps = 1
-            else:
-                # We have a time like 7am to 8am which we must interpret as the
-                # 1-hour period between 7am and 8am.
-                hourNow = ltNow.tm_hour + (ltNow.tm_min / 60)
-                if (
-                    hourNow >= startHour
-                    and hourNow < endHour
-                    and (daysBitmap & (1 << ltNow.tm_wday))
-                ):
-                    blnUseScheduledAmps = 1
-        return blnUseScheduledAmps
+        return 1 if self.chargeRequests.scheduledNow(datetime.now()) else 0
 
     def checkVINEntitlement(self, subTWC):
         # When provided with the TWC that has had the VIN reported for a vehicle
@@ -494,11 +462,15 @@ class TWCMaster:
 
     def getMaxAmpsToDivideAmongSlaves(self):
         if self.maxAmpsToDivideAmongSlaves > self.limitAmpsToDivideAmongSlaves:
-            return self.limitAmpsToDivideAmongSlaves
-        elif self.maxAmpsToDivideAmongSlaves > 0:
-            return self.maxAmpsToDivideAmongSlaves
+            amps = self.limitAmpsToDivideAmongSlaves
         else:
-            return 0
+            amps = max(self.maxAmpsToDivideAmongSlaves, 0)
+        # Held cars get their rate whatever the policy offers, within the
+        # wiring and the grid allowance. The limit cannot cap them: a green
+        # policy lifts it to the wiring, as it offers surplus alone
+        held = self.convertWattsToAmps(self.chargeRequests.heldWatts())
+        caps = (self.config["config"]["wiringMaxAmpsAllTWCs"], self.gridAllowanceAmps)
+        return max(amps, min(held, *(c for c in caps if c is not None)))
 
     def getModuleByName(self, name):
         module = self.modules.get(name)
@@ -711,14 +683,14 @@ class TWCMaster:
         """
         try:
             points = self.chargingPoints()
-            seated, held, shared, budgets = self._admit(points)
+            seated, held, shared, budgets, floors = self._admit(points)
             # The seated points share what the held ones leave at one water
             # level. Where a budget would be exceeded, its points share it
             # alone, the rest what remains. Minimums held past a budget leave
             # it below zero, which only its own seated points can exceed
             given = dict(held)
             while seated:
-                share = waterLevel(seated, shared["all"])
+                share = waterLevel(seated, shared["all"], floors)
                 spent = {
                     b: sum(w for p, w in share.items() if b in _budgetsOf(p, shared))
                     for b in shared
@@ -727,7 +699,7 @@ class TWCMaster:
                 group = seated
                 if over:
                     group = [p for p in seated if over in _budgetsOf(p, shared)]
-                    share = waterLevel(group, shared[over])
+                    share = waterLevel(group, shared[over], floors)
                 for p in group:
                     given[p] = share[p]
                     for budget in _budgetsOf(p, shared):
@@ -749,6 +721,8 @@ class TWCMaster:
                         for q, w in taken.items()
                         if q is not p and budget in _budgetsOf(q, budgets)
                     )
+                    # A held point may get less than its hold for a pass;
+                    # its rate is replanned to make that up
                     watts = min(watts, max(budgets[budget] - others, p.minPower))
                 given[p] = watts
             # Points neither admitted nor held get a target of 0. For an idle Gen2 TWC that
@@ -760,6 +734,16 @@ class TWCMaster:
             offers = [(p, given.get(p, 0)) for p in points if not p.isReadOnly]
             for point, watts in offers:
                 point.setTargetPower(watts)
+            self.pointFacts = {
+                k: PointFact(
+                    p.maxPower,
+                    p.minPower,
+                    frozenset(_budgetsOf(p, budgets) - {"all"}),
+                    watts,
+                )
+                for p, watts in offers
+                for k in _carsAt(p)
+            }
         except Exception:
             # Nothing is woken or started on an admission not acted on
             self.admission = frozenset()
@@ -783,8 +767,13 @@ class TWCMaster:
         # point that does not fit is held at its minimum too, unless it is a
         # Gen2, while the start and stop delay decides whether the want of
         # room lasts.
-        # Returns the seated, the held (each at its minimum, in watts), what
-        # the budgets leave the seated to share, and the budgets.
+        # A point with held cars needs their rate, its floor, and goes first.
+        # Where the floors on a budget exceed it, the cars are behind: each
+        # floor's part above its minimum shrinks in proportion until they fit,
+        # so every held car keeps charging.
+        # Returns the seated, the held (each at its minimum or floor, in
+        # watts), what the budgets leave the seated to share, the budgets,
+        # and the floors.
         # The policy's amps convert at the voltage the TWCs measure, as they
         # convert back
         available = self.convertAmpsToWatts(self.getMaxAmpsToDivideAmongSlaves())
@@ -793,6 +782,20 @@ class TWCMaster:
         willing = {v.key for v in cars if v.vin and wouldCharge(self, v)}
         self._willing = willing
         left, shared, seated, standby, held = dict(budgets), dict(budgets), [], [], {}
+        holds = self.chargeRequests.holds
+        floors = {
+            p: min(max(p.minPower, sum(holds[k].watts for k in ks)), p.maxPower)
+            for p in points
+            if not p.isReadOnly and (ks := _carsAt(p) & holds.keys())
+        }
+        for budget, watts in budgets.items():
+            on = [p for p in floors if budget in _budgetsOf(p, budgets)]
+            above = sum(floors[p] - p.minPower for p in on)
+            spare = watts - sum(p.minPower for p in on)
+            if above > max(spare, 0):
+                scale = max(spare, 0) / above
+                for p in on:
+                    floors[p] = p.minPower + (floors[p] - p.minPower) * scale
 
         def wanted(p):
             return p.wantsToCharge or _carsAt(p) & willing
@@ -803,14 +806,19 @@ class TWCMaster:
             for budget in _budgetsOf(p, shared):
                 shared[budget] -= need
 
-        for p in sorted(points, key=lambda p: (not wanted(p), not _drawing(p))):
+        for p in sorted(
+            points, key=lambda p: (p not in floors, not wanted(p), not _drawing(p))
+        ):
             if p.isReadOnly:
                 continue
-            need = p.minPower
+            need = floors.get(p, p.minPower)
             if p.maxPower < need <= left["all"] and wanted(p):
                 self._noteRefusedPoint(p, left["all"])
             elif need <= p.maxPower and all(
-                need <= left[b] for b in _budgetsOf(p, left)
+                # Allow for rounding: held floors that just fit came to the
+                # supply as watts, then amps, then watts again
+                need <= left[b] + 1e-6
+                for b in _budgetsOf(p, left)
             ):
                 # One cut to its minimum stays there until room has held, or
                 # power at the edge would re-rate it each pass
@@ -835,7 +843,7 @@ class TWCMaster:
             # A car on no point of ours may start on what is left
             admission |= {v.key for v in cars}.difference(*map(_carsAt, points))
         self.admission = frozenset(admission)
-        return seated, held, shared, budgets
+        return seated, held, shared, budgets, floors
 
     # The cars cut to their minimum for want of room, swapped whole
     _cut = frozenset()
@@ -906,76 +914,13 @@ class TWCMaster:
             return 0
 
     def getScheduledAmpsStartHour(self):
-        return int(self.settings.get("scheduledAmpsStartHour", -1))
-
-    def getScheduledAmpsTimeFlex(self):
-        startHour = self.getScheduledAmpsStartHour()
-        days = self.getScheduledAmpsDaysBitmap()
-        if (
-            startHour >= 0
-            and self.getScheduledAmpsFlexStart()
-            and self.countSlaveTWC() == 1
-        ):
-            # Try to charge at the end of the scheduled time
-            slave = next(iter(self.slaveTWCs.values()))
-            vehicle = slave.getLastVehicle()
-            if vehicle != None:
-                amps = self.getScheduledAmpsMax()
-                watts = self.convertAmpsToWatts(amps) * self.getRealPowerFactor(amps)
-                hoursForFullCharge = self.getScheduledAmpsBatterySize() / (watts / 1000)
-                # The level the car will actually stop at under Scheduled
-                # Charging, which the policy may cap below the car's own limit.
-                targetLimit = self.getFlexChargeLimit(vehicle)
-                realChargeFactor = (
-                    targetLimit - vehicle.value("batteryLevel", 10000)
-                ) / 100
-                # calculating startHour with a max Battery size - so it starts charging and then it has the time
-                startHour = round(
-                    self.getScheduledAmpsEndHour()
-                    - (hoursForFullCharge * realChargeFactor),
-                    2,
-                )
-                # Always starting a quarter of a hour earlier
-                startHour -= 0.25
-                # adding half an hour if battery should be charged over 98%
-                if targetLimit >= 98:
-                    startHour -= 0.5
-                if startHour < 0:
-                    startHour = startHour + 24
-                # if startHour is smaller than the intial startHour, then it should begin beginn charging a day later
-                # (if starting usually at 9pm and it calculates to start at 4am - it's already the next day)
-                if startHour < self.getScheduledAmpsDaysBitmap():
-                    days = self.rotl(days, 7)
-        return (startHour, self.getScheduledAmpsEndHour(), days)
-
-    def getFlexChargeLimit(self, vehicle):
-        # The charge level flex start should aim for. The car's current limit
-        # is not necessarily what the Scheduled Charging policy will apply: if
-        # that policy sets a charge_limit (e.g. config.scheduledLimit = 50),
-        # the car stops there regardless of its own limit. Sizing the flex
-        # window off the car's limit instead would start charging far too
-        # early and cause the policy to flap. Prefer the policy's limit when
-        # it has a usable one; otherwise fall back to the car's.
-        carLimit = vehicle.value("chargeLimit", -1)
-        policy = self.getModuleByName("Policy")
-        if policy is not None:
-            scheduled = policy.getPolicyByName("Scheduled Charging")
-            if scheduled is not None and "charge_limit" in scheduled:
-                policyLimit = policy.policyValue(scheduled["charge_limit"])
-                # enforcePolicy only applies a limit in the 50-100 range; match
-                # that so an unset (-1) or out-of-range value keeps the car's.
-                try:
-                    if 50 <= policyLimit <= 100:
-                        return policyLimit
-                except TypeError:
-                    pass
-        return carLimit
+        return number(self.settings.get("scheduledAmpsStartHour"), -1)
 
     def getScheduledAmpsEndHour(self):
-        return self.settings.get("scheduledAmpsEndHour", -1)
+        return number(self.settings.get("scheduledAmpsEndHour"), -1)
 
     def getScheduledAmpsFlexStart(self):
-        return int(self.settings.get("scheduledAmpsFlexStart", False))
+        return int(number(self.settings.get("scheduledAmpsFlexStart"), 0))
 
     def getSlaveLifetimekWh(self):
         # This function is called from a Scheduled Task
@@ -1028,51 +973,35 @@ class TWCMaster:
         else:
             data["isGreenPolicy"] = "No"
 
-        data["scheduledChargingStartHour"] = self.getScheduledAmpsStartHour()
-        data["scheduledChargingFlexStart"] = self.getScheduledAmpsTimeFlex()[0]
-        data["scheduledChargingEndHour"] = self.getScheduledAmpsEndHour()
-        scheduledChargingDays = self.getScheduledAmpsDaysBitmap()
-        scheduledFlexTime = self.getScheduledAmpsTimeFlex()
-
-        data["ScheduledCharging"] = {
-            "enabled": data["scheduledChargingStartHour"] >= 0
-            and data["scheduledChargingEndHour"] >= 0
-            and scheduledChargingDays > 0
-            and self.getScheduledAmpsMax() > 0,
+        start, end = self.getScheduledAmpsStartHour(), self.getScheduledAmpsEndHour()
+        days = self.getScheduledAmpsDaysBitmap()
+        requests = self.chargeRequests.status()
+        planned = min(
+            (r["plannedStart"] for r in requests if r["plannedStart"]), default=None
+        )
+        # The old fields carry one start: the earliest any car is planned for
+        flexStart = start if planned is None else planned.hour + planned.minute / 60
+        data["scheduledChargingStartHour"] = start
+        data["scheduledChargingFlexStart"] = round(flexStart, 2)
+        data["scheduledChargingEndHour"] = end
+        data["chargeRequests"] = [
+            {k: v.isoformat() if isinstance(v, datetime) else v for k, v in r.items()}
+            for r in requests
+        ]
+        minute = lambda hour: round(hour * 60) if hour >= 0 else -1
+        schedule = {
+            "enabled": bool(self.chargeRequests.rules()),
             "amps": self.getScheduledAmpsMax(),
-            "startingMinute": (
-                int(data["scheduledChargingStartHour"] * 60)
-                if data["scheduledChargingStartHour"] >= 0
-                else -1
-            ),
-            "endingMinute": (
-                int(data["scheduledChargingEndHour"] * 60)
-                if data["scheduledChargingEndHour"] >= 0
-                else -1
-            ),
-            "monday": (scheduledChargingDays & 1) == 1,
-            "tuesday": (scheduledChargingDays & 2) == 2,
-            "wednesday": (scheduledChargingDays & 4) == 4,
-            "thursday": (scheduledChargingDays & 8) == 8,
-            "friday": (scheduledChargingDays & 16) == 16,
-            "saturday": (scheduledChargingDays & 32) == 32,
-            "sunday": (scheduledChargingDays & 64) == 64,
+            "startingMinute": minute(start),
+            "endingMinute": minute(end),
             "flexStartEnabled": self.getScheduledAmpsFlexStart(),
-            "flexStartingMinute": (
-                int(scheduledFlexTime[0] * 60) if scheduledFlexTime[0] >= 0 else -1
-            ),
-            "flexEndingMinute": (
-                int(scheduledFlexTime[1] * 60) if scheduledFlexTime[1] >= 0 else -1
-            ),
-            "flexMonday": (scheduledFlexTime[2] & 1) == 1,
-            "flexTuesday": (scheduledFlexTime[2] & 2) == 2,
-            "flexWednesday": (scheduledFlexTime[2] & 4) == 4,
-            "flexThursday": (scheduledFlexTime[2] & 8) == 8,
-            "flexFriday": (scheduledFlexTime[2] & 16) == 16,
-            "flexSaturday": (scheduledFlexTime[2] & 32) == 32,
-            "flexSunday": (scheduledFlexTime[2] & 64) == 64,
+            "flexStartingMinute": minute(flexStart),
+            "flexEndingMinute": minute(end),
             "flexBatterySize": self.getScheduledAmpsBatterySize(),
         }
+        for bit, day in enumerate(DAYS):
+            schedule[day.lower()] = schedule["flex" + day] = bool(days & 1 << bit)
+        data["ScheduledCharging"] = schedule
         if self.settings["chargeNowTimeEnd"] > 0:
             chargingEndDTM = datetime.fromtimestamp(self.settings["chargeNowTimeEnd"])
             if chargingEndDTM > datetime.now():
@@ -2228,10 +2157,6 @@ class TWCMaster:
         with self.settingsLock:
             self.settings["scheduledAmpsEndHour"] = hour
 
-    def setScheduledAmpsFlexStart(self, enabled):
-        with self.settingsLock:
-            self.settings["scheduledAmpsFlexStart"] = enabled
-
     def historyWatts(self):
         # The current bucket's mean so far: what /api/getHistory shows live
         total, n = self.historyBucket
@@ -2382,12 +2307,3 @@ class TWCMaster:
                 / (maxAmps - minAmps)
                 * (realPowerFactorMaxAmps - realPowerFactorMinAmps)
             ) + realPowerFactorMinAmps
-
-    def rotl(self, num, bits):
-        bit = num & (1 << (bits - 1))
-        num <<= 1
-        if bit:
-            num |= 1
-        num &= 2**bits - 1
-
-        return num

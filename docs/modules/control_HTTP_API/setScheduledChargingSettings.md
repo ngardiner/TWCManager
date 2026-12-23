@@ -2,7 +2,8 @@
 
 ## Introduction
 
-You can save the scheduled settings via a POST request
+You can save the scheduled settings via a POST request. It sets the same
+schedule as the Schedule page; see [Charge Scheduling](../../Scheduling.md).
 
 ## Format of request
 
@@ -10,16 +11,21 @@ The setScheduledChargingSettings API command should be accompanied by a JSON-for
 
 | Attribute            | Description |
 | ---------------      | ------------------------------ |
-| **startingMinute**   | Minutes from midnight scheduled charging time should start |
-| **endingMinute**     | Minutes from midnight scheduled charging time should end |
-| **flexStartEnabled** | If you want to let your car starts charging at the end of Scheduled Charging Time, you can set this to true. This works only for exactly one TWCManager connected. Please be sure, that the amps provided are the power which your car can obtain. For better results set you battery size with flexBatterySize. |
-| **flexBatterySize**  | Battery size of your car - default to 100 (biggest battery size - so your car should really finished before your ending time)        |
-| **amps**             | Charging Power you want to divide among the slaves. |
+| **enabled**          | `false` turns the schedule off. |
+| **startingMinute**   | Minutes from midnight when the window opens. |
+| **endingMinute**     | Minutes from midnight when the window closes. Less than `startingMinute` runs overnight. |
+| **monday** … **sunday** | `true` for each day on which the window opens. |
+| **amps**             | The most current, in amps, that scheduled cars share. |
+| **timing**           | `start` charges from the start of the window. `late` finishes by the end of the window, starting each car as late as possible. Default `start`; any other value is refused with 400. |
+| **flexStartEnabled** | `true` is the same as `timing` `late`; ignored when `timing` is given. |
+| **flexBatterySize**  | Usable pack size in kWh that `late` plans a car with until it has learned that car's pack from its charging. Default 100, the largest pack, so every car finishes in time; set your car's to start closer to the end of the window. Values of 40 or less are ignored. |
 
+If `enabled` is false, no day is set, or a time or `amps` is missing, the
+schedule is turned off.
 
 ```
-{ 
-	"enabled": true, 
+{
+	"enabled": true,
 	"startingMinute": 1260,
 	"endingMinute": 420,
 	"monday": true,
@@ -30,18 +36,19 @@ The setScheduledChargingSettings API command should be accompanied by a JSON-for
 	"saturday": false,
 	"sunday": true,
 	"amps": 20,
-	"flexBatterySize": 100,
-	"flexStartEnabled": true	
+	"timing": "late",
+	"flexBatterySize": 75
 }
 ```
 
-This would enable your car to start charging automatically at the end of the Scheduled Time - it calculates the needed time by the battery size (takes 92%) and adds a quarter at the end. Unless you want to charge more than 98% then it adds another half an hour. 
+This charges each car to its limit by 07:00 on the nights from Sunday to
+Thursday, starting it as late as it can and still finish.
 
 An example of how to call this function via cURL is:
 
 ```
-curl -X POST -d '{ 
-	"enabled": true, 
+curl -X POST -d '{
+	"enabled": true,
 	"startingMinute": 1260,
 	"endingMinute": 420,
 	"monday": true,
@@ -52,7 +59,7 @@ curl -X POST -d '{
 	"saturday": false,
 	"sunday": true,
 	"amps": 20,
-	"flexBatterySize": 100,
-	"flexStartEnabled": true	
+	"timing": "late",
+	"flexBatterySize": 75
 }' http://192.168.1.1:8080/api/setScheduledChargingSettings
 ```

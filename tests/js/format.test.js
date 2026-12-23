@@ -164,8 +164,9 @@ test("home", () => {
   assert.equal(F.fixed2(null), "0.00");
   assert.equal(F.secondsSince(now - 1.234, ctx()), "1.23");
   assert.equal(F.pluralS([1, 2]), "s"); assert.equal(F.pluralS([1]), ""); assert.equal(F.pluralS([]), "s");
-  assert.equal(F.scheduledStart(null, ctx({ scheduledChargingStartHour: 22, scheduledChargingFlexStart: 21 })), "22(Flex 21)");
-  assert.equal(F.scheduledStart(null, ctx({ scheduledChargingStartHour: 22, scheduledChargingFlexStart: 22 })), "22");
+  assert.equal(F.scheduledStart(null, ctx({ scheduledChargingStartHour: 22.5, scheduledChargingFlexStart: 3.17 })), "22:30 (Flex 03:10)");
+  assert.equal(F.scheduledStart(null, ctx({ scheduledChargingStartHour: 22, scheduledChargingFlexStart: 22 })), "22:00");
+  assert.equal(F.scheduledStart(null, ctx({ scheduledChargingStartHour: -1, scheduledChargingFlexStart: -1 })), "--:--");
   assert.equal(F.powerValue(1500) + " " + F.powerUnit(1500), "1.50 kW");
   assert.equal(F.powerValue(800) + " " + F.powerUnit(800), "800 Watt");
   const s = ctx({ generationWatts: "3000", consumptionWatts: "500", generationAmps: "12.5", consumptionAmps: "2", });

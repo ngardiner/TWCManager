@@ -161,6 +161,38 @@ Custom policies can be latched using the `latch_period` attribute.
 Flex current (`greenEnergyFlexAmps`, `useFlexAmpsToStartCharge` and a policy's
 `allowed_flex` attribute) is not supported (1.4.1). The keys are ignored.
 
+## Planned charges
+
+When the Schedule's timing is "finish by the end of the window" (see
+[Charge Scheduling](Scheduling.md)), TWCManager starts each car when it needs
+to and holds it at the rate it needs.  Some policies pause that plan while they
+apply, and every car follows the policy instead.  A car that had started picks
+up again when the policy ends.
+
+These pause a planned charge by default:
+
+- every `emergency` policy
+- **Charge Now**
+- with a `policy.override` list, every entry above the one named **Scheduled
+  Charging**
+
+To change this for any entry, set `overrides_requests` on it.  This `before`
+policy, which would otherwise not pause the plan, does:
+
+    "extend": {
+      "before": [
+        { "name": "Low Battery Boost",
+          "match": [ "modules.TeslaAPI.minBatteryLevelAtHome" ],
+          "condition": [ "lt" ],
+          "value": [ 20 ],
+          "charge_amps": "settings.chargeNowAmps",
+          "overrides_requests": true
+        }
+      ]
+    }
+
+Set it to `false` on an `emergency` policy that should leave the plan alone.
+
 ## Webhooks
 
 If you want to trigger external actions based on TWCManager state changes

@@ -20,7 +20,7 @@
                 {{ optionList(timeList, 
                      {
                        "name": "resumeGreenEnergy",
-                       "value": master.settings.get("Schedule", {}).get("Settings", {}).get("resumeGreenEnergy", "00:00"),
+                       "value": clock(master.getHourResumeTrackGreenEnergy()),
                      })|safe
                 }}
               </td>
@@ -33,7 +33,7 @@
                      ampsList,
                      {
                        "name": "scheduledAmpsMax",
-                       "value": master.settings.get("Schedule", {}).get("Settings", {}).get("scheduledAmpsMax", "0"),
+                       "value": master.getScheduledAmpsMax(),
                      },
                    )|safe
                 }}
@@ -41,27 +41,28 @@
             </tr>
             <tr>
               <td><b>Scheduled Charge Time:</b></td>
-              <td colspan=3><input type=radio name="schedulePerDay" value="1" disabled> Specify Charge Time per Day
-            </tr>
-            <tr>
-              <td>&nbsp;</td>
-              <td colspan=3><input type=radio name="schedulePerDay" value="0" checked> Same Charge Time for all scheduled days:
-              <td width = 30%>&nbsp;</td>
-            </tr>
-            <tr>
-              <td>&nbsp;</td>
               <td>
                 {{ optionList(timeList, 
                   {"name": "startCommonChargeTime",
-                   "value": master.settings.get("Schedule", {}).get("Common", {}).get("start", "00:00")})|safe }}
+                   "value": clock(master.getScheduledAmpsStartHour())})|safe }}
               </td>
               <td> to </td>
               <td>
                 {{ optionList(timeList, 
                   {"name": "endCommonChargeTime",
-                   "value": master.settings.get("Schedule", {}).get("Common", {}).get("end", "00:00")})| safe }}
+                   "value": clock(master.getScheduledAmpsEndHour())})| safe }}
               </td>
-              <td>&nbsp;</td>
+            </tr>
+            <tr>
+              <td><b>Timing:</b></td>
+              <td colspan=3>
+                {{ optionList(
+                     [["start", "Charge from the start of the window"],
+                      ["late", "Finish by the end of the window, starting as late as possible"]],
+                     {"name": "timing",
+                      "value": "late" if master.getScheduledAmpsFlexStart() else "start"})|safe }}
+              </td>
+            </tr>
               <tr>
                 <td><input class='btn btn-outline-success' type=submit value='Save Settings' /></td>
               </tr>
@@ -83,5 +84,3 @@
               </form>
             </td>
           </tr>
-          <br />
-          <i>This scheduling interface is currently in compatibility mode to make it compatible with existing scheduling settings. For that reason, whilst you may set start and stop times to the minute, only the hour will currently apply. The ability to set scheduled hours per day is also currently disabled.</i>

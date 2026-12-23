@@ -4,6 +4,7 @@ import logging
 import re
 import time
 
+from TWCManager.ChargeRules.Requests import Hold
 from TWCManager.Vehicle.Providers import Capability as C
 from TWCManager.Vehicle.Reconcile import Outcome as O
 from TWCManager.Vehicle.Reconcile.Desired import AMPS, CHARGE_LIMIT, CHARGING, RELEASE
@@ -58,6 +59,29 @@ def test_departure_restores_a_held_limit_for_an_absent_car_once():
     _restoreDeparted(m); d = m.desired.get(VIN2, CHARGE_LIMIT); assert d.value == 90 and d.restore and m.desired.get(VIN, CHARGE_LIMIT) is None
     _restoreDeparted(m); assert m.desired.get(VIN2, CHARGE_LIMIT) == d           # once: the same desire, not a new one
     r.pass_(); assert m.providerOrder.provider("TeslaBLE").calls == []           # BLE not ready for a car it holds no claim on; nothing sent, nothing paid
+
+def test_a_held_car_takes_its_rules_limit_and_the_other_the_policys():
+    m, r, v, c = setup(ble(O.Outcome(O.DONE))); cars(m); m.desired.set(VIN, CHARGE_LIMIT, 50, "policy"); m.desired.adopt(VIN, CHARGE_LIMIT, 90)
+    m.chargeRequests.holds = {VIN: Hold(7000, 80, "r")}; m.chargeRequests.changed = frozenset({VIN})
+    m.setPolicyLimit(50, transition=False)                                     # the hold starting is a decision: it ends the adopted 90
+    assert (m.desired.get(VIN, CHARGE_LIMIT).value, m.desired.get(VIN3, CHARGE_LIMIT).value) == (80, 50)
+
+def test_a_latched_car_away_is_not_held_and_gets_its_outside_limit_back():
+    from datetime import datetime
+    from TWCManager.ChargeRules.Requests import PointFact
+    from TWCManager.Policy.Policy import Policy
+    m, r, v, c = setup(ble(O.Outcome(O.DONE))); v.observe("chargeLimit", 60, "TeslaBLE"); req = m.chargeRequests
+    m.settings.update(scheduledAmpsMax=32, scheduledAmpsStartHour=20, scheduledAmpsEndHour=7, scheduledAmpsDaysBitmap=0x7F, scheduledAmpsFlexStart=1)
+    policy, find = Policy(m), m.getModuleByName; m.getModuleByName = lambda n: policy if n == "Policy" else find(n)  # the default policies
+    m.config["config"]["scheduledLimit"] = 80; m.pointFacts = {VIN: PointFact(32 * 240, 6 * 240, frozenset({"Gen2TWCs"}), 32 * 240)}
+    night = datetime(2026, 12, 22, 5, 0)                                        # too late to wait: the car latches at once
+    req.update(night, None); m.setPolicyLimit(None, transition=False); r.pass_()
+    assert m.heldLimits.get(VIN) == HeldLimit(60, 80)                          # the rule's limit, saved like a policy's
+    c.t += 10; v.observe("pluggedIn", False, "Gen3TWC")
+    req.update(night, None); m.setPolicyLimit(None, transition=False); d = m.desired.get(VIN, CHARGE_LIMIT)
+    assert req.holds == {} and (d.value, d.restore) == (60, True)              # away: no hold, the outside limit restored
+    c.t += 10; v.observe("pluggedIn", True, "Gen3TWC"); v.observe("batteryLevel", 75, "TeslaMateVehicle")
+    req.update(night, None); assert set(req.holds) == {VIN}                    # back: still latched, though 75% would not start it yet
 
 def test_policy_thread_calls_set_policy_limit():
     from TWCManager.Policy.Policy import Policy

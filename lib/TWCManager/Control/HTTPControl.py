@@ -9,7 +9,6 @@ import pathlib
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from socketserver import ThreadingMixIn
 from datetime import datetime, timedelta
-import re
 import socket
 import subprocess
 import sys
@@ -21,6 +20,7 @@ from TWCManager.Logging.LoggerFactory import LoggerFactory
 from TWCManager.Control.APIValidator import APIValidator
 from TWCManager.Control import Views
 from TWCManager.Control.Views import jsonSafe
+from TWCManager.ChargeRules.Rule import DAYS, number
 from TWCManager.Vehicle.Registry.VIN import (
     isWellFormedVIN,
     storedBleStatus,
@@ -309,6 +309,11 @@ class HTTPControl:
             self.master.releaseModule("lib.TWCManager.Control", self.__class__.__name__)
 
 
+def clock(hour):
+    # The form's nearest 15-minute step, so a saved time is always selected
+    return "%02d:%02d" % divmod(round(max(hour, 0) * 4) * 15 % 1440, 60)
+
+
 def CreateHTTPHandlerClass(master):
     class HTTPControlHandler(BaseHTTPRequestHandler):
         ampsList = []
@@ -346,17 +351,7 @@ def CreateHTTPHandlerClass(master):
                     self.hoursDurationList.append([(hour * 3600), str(hour) + "h"])
 
             if not len(self.timeList):
-                for hour in range(0, 24):
-                    for mins in [0, 15, 30, 45]:
-                        strHour = str(hour)
-                        strMins = str(mins)
-                        if hour < 10:
-                            strHour = "0" + str(hour)
-                        if mins < 10:
-                            strMins = "0" + str(mins)
-                        self.timeList.append(
-                            [strHour + ":" + strMins, strHour + ":" + strMins]
-                        )
+                self.timeList.extend([clock(q / 4)] * 2 for q in range(96))
 
             # Define jinja2 template environment
             # Note that we specify two paths in order to the template loader.
@@ -385,6 +380,7 @@ def CreateHTTPHandlerClass(master):
             self.templateEnv.globals.update(chargeScheduleDay=self.chargeScheduleDay)
             self.templateEnv.globals.update(checkBox=self.checkBox)
             self.templateEnv.globals.update(checkForUpdates=master.checkForUpdates)
+            self.templateEnv.globals.update(clock=clock)
             self.templateEnv.globals.update(doChargeSchedule=self.do_chargeSchedule)
             self.templateEnv.globals.update(host=self.host)
             self.templateEnv.globals.update(hoursDurationList=self.hoursDurationList)
@@ -440,46 +436,28 @@ def CreateHTTPHandlerClass(master):
             return cb
 
         def do_chargeSchedule(self):
-            schedule = [
-                "Sunday",
-                "Monday",
-                "Tuesday",
-                "Wednesday",
-                "Thursday",
-                "Friday",
-                "Saturday",
-            ]
-            settings = master.settings.get("Schedule", {})
-
+            start = master.getScheduledAmpsStartHour()
+            end = master.getScheduledAmpsEndHour()
+            amps = master.getScheduledAmpsMax()
             page = """
     <table class='table table-sm'>
       <thead>
         <th scope='col'>&nbsp;</th>
         """
-            for day in schedule:
+            for day in DAYS[-1:] + DAYS[:-1]:
                 page += "<th scope='col'>" + day[:3] + "</th>"
             page += """
       </thead>
       <tbody>"""
             for i in (x for y in (range(6, 24), range(0, 6)) for x in y):
                 page += "<tr><th scope='row'>%02d</th>" % (i)
-                for day in schedule:
-                    today = settings.get(day, {})
-                    curday = settings.get("Common", {})
-                    if settings.get("schedulePerDay", 0):
-                        curday = settings.get(day, {})
-                    if (
-                        today.get("enabled", None) == "on"
-                        and (int(str(curday.get("start", "00"))[:2]) <= int(i))
-                        and (int(str(curday.get("end", "00"))[:2]) >= int(i))
-                    ):
-                        page += (
-                            "<td bgcolor='#CFFAFF'>SC @ "
-                            + str(
-                                settings.get("Settings", {}).get("scheduledAmpsMax", 0)
-                            )
-                            + "A</td>"
-                        )
+                # Marked if any of the hour is in the window; an end at or
+                # before the start crosses midnight
+                inWindow = (i + 1 > start, i < end)
+                inWindow = all(inWindow) if start < end else any(inWindow)
+                for day in DAYS[-1:] + DAYS[:-1]:
+                    if amps and min(start, end) >= 0 and inWindow and self.dayOn(day):
+                        page += "<td bgcolor='#CFFAFF'>SC @ %sA</td>" % amps
                     else:
                         # Todo - need to mark track green + non scheduled chg
                         page += "<td bgcolor='#FFDDFF'>&nbsp;</td>"
@@ -1098,46 +1076,24 @@ def CreateHTTPHandlerClass(master):
                 enabled = bool(data.get("enabled", False))
                 startingMinute = int(data.get("startingMinute", -1))
                 endingMinute = int(data.get("endingMinute", -1))
-                monday = bool(data.get("monday", False))
-                tuesday = bool(data.get("tuesday", False))
-                wednesday = bool(data.get("wednesday", False))
-                thursday = bool(data.get("thursday", False))
-                friday = bool(data.get("friday", False))
-                saturday = bool(data.get("saturday", False))
-                sunday = bool(data.get("sunday", False))
                 amps = int(data.get("amps", -1))
-                batterySize = int(
-                    data.get("flexBatterySize", 100)
-                )  # using 100 as default, because with this every available car at moment should be finished with charging at the ending time
-                flexStart = int(data.get("flexStartEnabled", False))
-                weekDaysBitmap = (
-                    (1 if monday else 0)
-                    + (2 if tuesday else 0)
-                    + (4 if wednesday else 0)
-                    + (8 if thursday else 0)
-                    + (16 if friday else 0)
-                    + (32 if saturday else 0)
-                    + (64 if sunday else 0)
-                )
-
-                if (
-                    not (enabled)
-                    or startingMinute < 0
-                    or endingMinute < 0
-                    or amps <= 0
-                    or weekDaysBitmap == 0
-                ):
-                    master.setScheduledAmpsMax(0)
-                    master.setScheduledAmpsStartHour(-1)
-                    master.setScheduledAmpsEndHour(-1)
-                    master.setScheduledAmpsDaysBitmap(0)
+                days = sum(1 << i for i, d in enumerate(DAYS) if data.get(d.lower()))
+                # flexStartEnabled predates timing and still means "late"
+                late = bool(data.get("flexStartEnabled", False))
+                timing = data.get("timing", "late" if late else "start")
+                if timing not in ("start", "late"):
+                    self.send_response(400)
+                    self.end_headers()
+                    return
+                if enabled and min(startingMinute, endingMinute) >= 0 < amps and days:
+                    start, end = startingMinute / 60, endingMinute / 60
                 else:
-                    master.setScheduledAmpsMax(amps)
-                    master.setScheduledAmpsStartHour(startingMinute / 60)
-                    master.setScheduledAmpsEndHour(endingMinute / 60)
-                    master.setScheduledAmpsDaysBitmap(weekDaysBitmap)
-                master.setScheduledAmpsBatterySize(batterySize)
-                master.setScheduledAmpsFlexStart(flexStart)
+                    amps, start, end, days = 0, -1, -1, 0
+                self.storeSchedule(amps, start, end, days, timing == "late")
+                # 100 kWh, the largest pack, so every car finishes in time
+                master.setScheduledAmpsBatterySize(
+                    int(data.get("flexBatterySize", 100))
+                )
                 master.queue_background_task({"cmd": "saveSettings"})
                 self.send_response(202)
                 self.end_headers()
@@ -1579,42 +1535,12 @@ def CreateHTTPHandlerClass(master):
             return page
 
         def chargeScheduleDay(self, day):
-            # Fetch current settings
-            sched = master.settings.get("Schedule", {})
-            today = sched.get(day, {})
-            suffix = day + "ChargeTime"
+            box = self.checkBox("enabled" + day + "ChargeTime", self.dayOn(day))
+            return "<tr><td>%s</td><td>%s</td></tr>" % (box, day)
 
-            # Render daily schedule options
-            page = "<tr>"
-            page += (
-                "<td>"
-                + self.checkBox("enabled" + suffix, today.get("enabled", 0))
-                + "</td>"
-            )
-            page += "<td>" + str(day) + "</td>"
-            page += (
-                "<td>"
-                + self.optionList(
-                    self.timeList,
-                    {"name": "start" + suffix, "value": today.get("start", "00:00")},
-                )
-                + "</td>"
-            )
-            page += "<td> to </td>"
-            page += (
-                "<td>"
-                + self.optionList(
-                    self.timeList,
-                    {"name": "end" + suffix, "value": today.get("end", "00:00")},
-                )
-                + "</td>"
-            )
-            page += (
-                "<td>" + self.checkBox("flex" + suffix, today.get("flex", 0)) + "</td>"
-            )
-            page += "<td>Flex Charge</td>"
-            page += "</tr>"
-            return page
+        def dayOn(self, day):
+            days = int(number(master.getScheduledAmpsDaysBitmap(), 0))
+            return bool(days >> DAYS.index(day) & 1)
 
         def checkForUnsafeCharactters(self, text):
             # Detect some unsafe characters in user input
@@ -1694,88 +1620,25 @@ def CreateHTTPHandlerClass(master):
             return
 
         def process_save_schedule(self):
-            # Check that schedule dict exists within settings.
-            # If not, this would indicate that this is the first time
-            # we have saved the new schedule settings
+            def hours(field):
+                # HH:MM, in the form's 15-minute steps
+                hh, mm = (self.fields.get(field) or ["00:00"])[0].split(":")
+                return int(hh) + int(mm) / 60
+
             with master.settingsLock:
-                master.settings["Schedule"] = master.settings.get("Schedule") or {}
-
-                # Slight issue with checkboxes, you have to default them all to
-                # false, otherwise if one is unticked it is just not sent via form data
-                days = [
-                    "Sunday",
-                    "Monday",
-                    "Tuesday",
-                    "Wednesday",
-                    "Thursday",
-                    "Friday",
-                    "Saturday",
-                ]
-                for day in days:
-                    master.settings["Schedule"][day] = (
-                        master.settings["Schedule"].get(day) or {}
-                    )
-                    master.settings["Schedule"][day]["enabled"] = ""
-                    master.settings["Schedule"][day]["flex"] = ""
-
-                # Detect schedule keys. Rather than saving them in a flat
-                # structure, we'll store them multi-dimensionally
-                ct = re.compile(
-                    r"(?P<trigger>enabled|end|flex|start)(?P<day>.*?)ChargeTime"
-                )
-                for key in self.fields:
-                    match = ct.match(key)
-                    if match:
-                        # Detected a multi-dimensional (per-day) key
-                        # Rewrite it into the settings array and delete it
-                        # from the input
-
-                        day = match.group(2)
-                        master.settings["Schedule"][day] = (
-                            master.settings["Schedule"].get(day) or {}
-                        )
-
-                        # Set per-day settings
-                        master.settings["Schedule"][day][match.group(1)] = (
-                            self.getFieldValue(key)
-                        )
-
-                    else:
-                        master.settings["Schedule"]["Settings"] = (
-                            master.settings["Schedule"].get("Settings") or {}
-                        )
-                        master.settings["Schedule"]["Settings"][key] = (
-                            self.getFieldValue(key)
-                        )
-
-                # The new scheduling format is also written back to the older
-                # settings nodes, which other code still reads.
-
-                # Green Energy Tracking
                 master.settings["hourResumeTrackGreenEnergy"] = int(
-                    master.settings["Schedule"]["Settings"]["resumeGreenEnergy"][:2]
+                    hours("resumeGreenEnergy")
                 )
-
-                # Scheduled amps
-                master.settings["scheduledAmpsStartHour"] = int(
-                    master.settings["Schedule"]["Common"]["start"][:2]
-                )
-                master.settings["scheduledAmpsEndHour"] = int(
-                    master.settings["Schedule"]["Common"]["end"][:2]
-                )
-                master.settings["scheduledAmpsMax"] = float(
-                    master.settings["Schedule"]["Settings"]["scheduledAmpsMax"]
-                )
-
-                # Scheduled Days bitmap backward compatibility
-                master.settings["scheduledAmpsDaysBitmap"] = (
-                    (1 if master.settings["Schedule"]["Monday"]["enabled"] else 0)
-                    + (2 if master.settings["Schedule"]["Tuesday"]["enabled"] else 0)
-                    + (4 if master.settings["Schedule"]["Wednesday"]["enabled"] else 0)
-                    + (8 if master.settings["Schedule"]["Thursday"]["enabled"] else 0)
-                    + (16 if master.settings["Schedule"]["Friday"]["enabled"] else 0)
-                    + (32 if master.settings["Schedule"]["Saturday"]["enabled"] else 0)
-                    + (64 if master.settings["Schedule"]["Sunday"]["enabled"] else 0)
+                self.storeSchedule(
+                    int(self.getFieldValue("scheduledAmpsMax") or 0),
+                    hours("startCommonChargeTime"),
+                    hours("endCommonChargeTime"),
+                    sum(
+                        1 << i
+                        for i, d in enumerate(DAYS)
+                        if "enabled%sChargeTime" % d in self.fields
+                    ),
+                    self.getFieldValue("timing") == "late",
                 )
 
             # Save Settings
@@ -1786,6 +1649,18 @@ def CreateHTTPHandlerClass(master):
             self.end_headers()
             self.wfile.write("".encode("utf-8"))
             return
+
+        def storeSchedule(self, amps, start, end, days, late):
+            # In one step, so the policy thread never plans a half-set schedule
+            with master.settingsLock:
+                master.settings.pop("Schedule", None)
+                master.settings.update(
+                    scheduledAmpsMax=amps,
+                    scheduledAmpsStartHour=start,
+                    scheduledAmpsEndHour=end,
+                    scheduledAmpsDaysBitmap=days,
+                    scheduledAmpsFlexStart=int(late),
+                )
 
         def process_save_settings(self, page="settings"):
             # This function will write the settings submitted from the settings
