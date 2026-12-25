@@ -235,7 +235,14 @@ class TelmetryBase:
                 self.scheduleUnmappedRetry()
             if vehicle:
                 field, converter = events[event][0], events[event][1]
-                self._observe(vehicle, field, converter(payload), retained)
+                try:
+                    value = converter(payload)
+                except (TypeError, ValueError, OverflowError):
+                    # The payload is outside input, and an exception here
+                    # would stop the MQTT network thread.
+                    logger.debug("%s: ignoring %s payload %r", id, event, payload)
+                    return
+                self._observe(vehicle, field, value, retained)
                 self.settleUntil = 0.0
             else:
                 # If we don't know this vehicle yet, save the data: the

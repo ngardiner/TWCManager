@@ -100,3 +100,16 @@ def test_invalid_value_publishes_null_and_is_no_reading():
     send(t, "v/ChargerVoltage", None)
     v = reg.get(VIN)
     assert v is None or v.latest("voltage") is None
+
+
+@pytest.mark.parametrize(
+    "topic,payload",
+    [("v/ChargerVoltage", b"\xff"), ("connectivity", b'"CONNECTED"')],
+)
+def test_unreadable_message_does_not_stop_the_feed(topic, payload):
+    # An exception out of the callback stops paho's network thread
+    t, reg = make(FleetTelemetryMQTT)
+    t.mqtt_prefix = "telemetry"
+    t.mqttMessage(None, None, Mock(topic=f"telemetry/{VIN}/{topic}", payload=payload))
+    send(t, "v/BatteryLevel", 80)
+    assert reg.get(VIN).latest("batteryLevel").value == 80

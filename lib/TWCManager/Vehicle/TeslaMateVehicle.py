@@ -402,7 +402,11 @@ class TeslaMateVehicle(TelmetryBase):
 
     def mqttMessage(self, client, userdata, message):
         topic = str(message.topic).split("/")
-        payload = str(message.payload.decode("utf-8"))
+        try:
+            payload = message.payload.decode("utf-8")
+        except UnicodeDecodeError:
+            logger.debug("Ignoring undecodable payload on %s", message.topic)
+            return
 
         if len(topic) > 4:
             prefix = "/".join(topic[1:-3])
