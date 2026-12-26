@@ -92,4 +92,4 @@ class TCP:
 
         self.sock.send(msg)
 
-        self.timeLastTx = time.time()
+        self.timeLastTx = time.monotonic()

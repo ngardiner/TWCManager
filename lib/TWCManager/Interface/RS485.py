@@ -75,7 +75,7 @@ class RS485:
             return
         # Reset any Slave TWC last RX heartbeat counters in case serial reconnection has occurred
         for slaveTWC in self.master.getSlaveTWCs():
-            slaveTWC.timeLastRx = time.time()
+            slaveTWC.timeLastRx = time.monotonic()
 
         try:
             self.ser = self.serial.serial_for_url(self.port, self.baud, timeout=0)
@@ -169,4 +169,4 @@ class RS485:
             )
             self.connect()
 
-        self.timeLastTx = time.time()
+        self.timeLastTx = time.monotonic()

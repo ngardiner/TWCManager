@@ -38,7 +38,8 @@ class TWCSlave:
     protocolVersion = 1
     minAmpsTWCSupports = 6
     masterHeartbeatData = bytearray(b"\x00\x00\x00\x00\x00\x00\x00\x00\x00")
-    timeLastRx = time.time()
+    # On the monotonic clock, which a wall clock correction does not move
+    timeLastRx = time.monotonic()
 
     # reported* vars below are reported to us in heartbeat messages from a Slave
     # TWC.
@@ -596,7 +597,7 @@ class TWCSlave:
         self.master.queue_background_task({"cmd": "getLifetimekWh"})
 
         now = time.time()
-        self.timeLastRx = now
+        self.timeLastRx = time.monotonic()
 
         self.reportedAmpsMax = ((heartbeatData[1] << 8) + heartbeatData[2]) / 100
         self.reportedAmpsActual = ((heartbeatData[3] << 8) + heartbeatData[4]) / 100

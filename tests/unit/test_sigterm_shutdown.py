@@ -58,6 +58,26 @@ def hook(self, record):
 logging.Logger.callHandlers = hook
 """
 
+# The wall clock steps by STEP seconds half a second after the first slave
+# heartbeat, while the loop waits for the rest of a cut-off message.
+CLOCK_STEP_MID_MESSAGE = """
+import gc, logging, threading, time
+wallClock, offset = time.time, [0]
+time.time = lambda: wallClock() + offset[0]
+def step():
+    offset[0] = STEP
+    print("CLOCK STEPPED", flush=True)
+callHandlers, heard = logging.Logger.callHandlers, []
+def hook(self, record):
+    if str(record.msg).startswith("SHB") and not heard:
+        heard.append(1)
+        dummy = next(o for o in gc.get_objects() if type(o).__name__ == "Dummy")
+        dummy.msgBuffer += bytes([0xC0, 0xFD])
+        threading.Timer(0.5, step).start()
+    return callHandlers(self, record)
+logging.Logger.callHandlers = hook
+"""
+
 
 def _free_port():
     with socket.socket() as s:
@@ -234,6 +254,20 @@ def test_sigterm_while_logging_still_shuts_down(tmp_path, trigger, swallow):
     rc, out = _runThenSigterm(tmp_path, prelude=prelude + SIGTERM_WHILE_LOGGING)
     assert rc == 0, "exit code %r; output:\n%s" % (rc, out)
     assert "Shutdown complete" in out, out
+
+
+@pytest.mark.parametrize("step", [-1000, 1000])
+def test_heartbeats_go_on_after_a_wall_clock_step(tmp_path, monkeypatch, step):
+    def logFrames(cfg):
+        cfg["config"]["logLevel"] = 12  # INFO9: the frames sent
+
+    prelude = "STEP = %d\n" % step + CLOCK_STEP_MID_MESSAGE
+    monkeypatch.setattr(sys.modules[__name__], "BOOT", prelude + BOOT)
+    rc, out = _runThenSigterm(tmp_path, logFrames, settle=7.0)
+    assert rc == 0 and "CLOCK STEPPED" in out, out
+    # FB E0 starts a master heartbeat
+    assert "Tx@: FB E0" in out.split("CLOCK STEPPED")[1], out
+    assert "We haven't heard from slave" not in out, out
 
 
 @pytest.mark.parametrize(

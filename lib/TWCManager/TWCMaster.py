@@ -1010,6 +1010,7 @@ class TWCMaster:
         return data
 
     def getTimeLastTx(self):
+        # On the monotonic clock, which a wall clock correction does not move
         return self.getInterfaceModule().timeLastTx
 
     def getTWCbyVIN(self, vin):

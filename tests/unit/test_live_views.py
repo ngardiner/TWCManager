@@ -106,6 +106,17 @@ def test_slave_totals_match_get_slave_twcs(gen2_master):
     assert total["lastAmpsOffered"] == 32.33  # the TWC's 16.333 and the car's 16
 
 
+def test_last_heartbeat_age_and_wall_time(gen2_master, monkeypatch):
+    # Heard 5 s ago, 500 s after boot
+    gen2_master.getSlaveTWCs()[0].timeLastRx = 495.0
+    monkeypatch.setattr("time.monotonic", lambda: 500.0)
+    monkeypatch.setattr("time.time", lambda: 1794195361.0)
+    (point,) = [p for p in chargingPointsView(gen2_master)["points"] if p["gen2"]]
+    assert point["gen2"]["lastHeardAt"] == 1794195356.0
+    _, _, body = callAPI(gen2_master, "/api/getSlaveTWCs")
+    assert json.loads(body)["8244"]["lastHeartbeat"] == 5.0
+
+
 def test_points_list_every_kind(mixed_master):  # one Gen2 with car, one Gen3, one car-only
     view = chargingPointsView(mixed_master)
     kinds = sorted(tuple(p["controllers"]) for p in view["points"])

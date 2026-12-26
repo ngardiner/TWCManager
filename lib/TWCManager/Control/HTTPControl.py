@@ -540,7 +540,9 @@ def CreateHTTPHandlerClass(master):
                         "chargerLoadInW": round(slaveTWC.getCurrentChargerLoad()),
                         "currentVIN": slaveTWC.currentVIN,
                         "lastAmpsOffered": round(slaveTWC.lastAmpsOffered, 2),
-                        "lastHeartbeat": round(time.time() - slaveTWC.timeLastRx, 2),
+                        "lastHeartbeat": round(
+                            time.monotonic() - slaveTWC.timeLastRx, 2
+                        ),
                         "lastVIN": slaveTWC.lastVIN,
                         "lifetimekWh": slaveTWC.lifetimekWh,
                         "maxAmps": float(slaveTWC.maxAmps),
