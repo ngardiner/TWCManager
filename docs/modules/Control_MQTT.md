@@ -42,8 +42,16 @@ The following table shows the available configuration parameters for the MQTT Co
 
 ## MQTT Topics
 
-| MQTT Topic                     | Value | Description |
-| ------------------------------ | ----- | ----------- |
-| *prefix*/control/chargeNow     | AA,SS | Starts charging at AA amps for SS seconds immediately. e.g. `8,3600` = 8 Amps for 1 hour |
-| *prefix*/control/chargeNowEnd  | None | Stops immediate charging. |
-| *prefix*/control/stop          | None | Stops TWCManager. |
+TWCManager subscribes to everything under the topic prefix and acts on the topics below. Publish the payload as plain text. A payload that is not in the format shown, or is outside the range given, is logged and ignored; nothing changes.
+
+| MQTT Topic                                | Value | Description |
+| ----------------------------------------- | ----- | ----------- |
+| *prefix*/control/chargeNow                | AA,SS | Starts charging at AA amps for SS seconds immediately. e.g. `8,3600` = 8 Amps for 1 hour. AA is a whole number from 1 up to `wiringMaxAmpsAllTWCs`; SS is a whole number of seconds, 0 or more. |
+| *prefix*/control/chargeNowEnd             | None | Stops immediate charging. |
+| *prefix*/control/nonScheduledAmpsMax      | AA | Sets the rate, in amps, that the EVSE charges at outside any scheduled charging time when the Non-Scheduled action is fixed rate. AA is a whole number from 0 to `wiringMaxAmpsAllTWCs`; `0` charges no power. The setting is saved, so it survives a restart. |
+| *prefix*/control/nonScheduledAction       | N | Sets what the EVSE does outside any scheduled charging time: `1` charges at a fixed rate (the `nonScheduledAmpsMax` rate), `2` does not charge, `3` tracks green energy. Any other value is ignored. The setting is saved, so it survives a restart. |
+| *prefix*/control/stop                     | None | Stops TWCManager. |
+
+The same two Non-Scheduled settings appear on the Settings page of the web interface.
+
+Choosing `2` (do not charge) sets the fixed rate to 0. Switching back to `1` does not restore the old rate, so publish the rate you want to `nonScheduledAmpsMax` again.
