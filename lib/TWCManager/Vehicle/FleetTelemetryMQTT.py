@@ -99,7 +99,7 @@ class FleetTelemetryMQTT(TelmetryBase):
         topic = str(message.topic).split("/")
         try:
             payload = json.loads(message.payload.decode("utf-8"))
-        except json.decoder.JSONDecodeError:
+        except ValueError:  # not UTF-8, or not JSON
             logger.warning(
                 f"Can't decode payload {message.payload!r} in topic {message.topic}"
             )
@@ -150,7 +150,9 @@ class FleetTelemetryMQTT(TelmetryBase):
                 # A broker redelivering a stored value says nothing about the
                 # car's state now: only retained connectivity sets it.
                 newSyncState = None
-        elif len(topic) > 2 and topic[2] == "connectivity":
+        elif (
+            len(topic) > 2 and topic[2] == "connectivity" and isinstance(payload, dict)
+        ):
             status = payload.get("Status")
             if status == "CONNECTED":
                 newSyncState = "online"
