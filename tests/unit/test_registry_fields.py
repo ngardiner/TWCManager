@@ -61,7 +61,7 @@ def test_own_write_stamp_and_freshness():
     assert s.lastWrite("chargeLimit") == Observation(70, "TeslaBLE", 1000.0)
     assert s.trusted("chargeLimit") is None  # stored 900 < write 1000
     s.observe("chargeLimit", 70, "TeslaMateVehicle", at=1000.0)
-    assert s.trusted("chargeLimit") is None  # same instant: not fresher (P1)
+    assert s.trusted("chargeLimit") is None  # same instant: not fresher
     s.observe("chargeLimit", 70, "TeslaMateVehicle", at=1000.5)
     assert s.trusted("chargeLimit") is not None
 

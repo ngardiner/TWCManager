@@ -3,7 +3,7 @@ Read-only command gate.
 
 Commands follow the vehicle, not only the token. A Fleet API token commands
 every listed car. An Owner API token commands only a car whose /products
-entry says command_signing "off" (#659), until Tesla answers one of its
+entry says command_signing "off", until Tesla answers one of its
 commands with a 403. A car marked "required", one with no field and one with
 any other value is read-only on an Owner token: no command may reach Tesla
 for it. The provider order keeps it out of every command walk, and a provider
@@ -83,7 +83,7 @@ class TestFleetProviderRefusesCommands:
 
 
 class TestRefusalHint:
-    # The module-wide INFO hint, once per Fleet slot change (12b review I3),
+    # The module-wide INFO hint, once per Fleet slot change,
     # when no token can command any car; with an Owner token each car says
     # why instead. No HTTP call, no API error
     def refusals(self, caplog):
@@ -170,7 +170,7 @@ class TestReadsStillRun:
         assert len(api.registry.attached("TeslaAPI")) == 1
 
 
-# Owner API commands per vehicle (#659)
+# Owner API commands per vehicle
 
 VIN = "5YJ3E1EA1KF000001"
 VIN2 = "5YJSA7E20JF000002"
@@ -536,7 +536,7 @@ class TestOwner403Latch:
 
     @pytest.mark.parametrize("call", ["command", "wake"])
     def test_vcp_error_on_http_200_latches(self, no_threads, requests_mock, call):
-        # Finding 3: the VCP error in a 200's body latches as a 403 does,
+        # The VCP error in a 200's body latches as a 403 does,
         # rather than coming back a retryable TypeError
         api = owner_api_with("off")
         vehicle, car = listed(api)
@@ -688,7 +688,7 @@ class TestOwnerCommandsRetired:
         assert api.ownerSlot.refusedPurposes == set()
 
     def test_per_car_line_names_the_token(self, no_threads, requests_mock, caplog):
-        # Finding 2: the per-car line says the Owner token was refused, not
+        # The per-car line says the Owner token was refused, not
         # what the car's signing says; and it is logged again on the change
         caplog.set_level(logging.INFO)
         api = owner_api_with("required", name="Old X")

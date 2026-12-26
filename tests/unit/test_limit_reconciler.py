@@ -57,7 +57,7 @@ def test_app_set_limit_is_adopted_and_becomes_outside():
     m.desired.set(VIN, CHARGE_LIMIT, 50, "policy"); assert r.pass_() == 0                     # not undone until a decision
     m.desired.set(VIN, CHARGE_LIMIT, 50, "policy", decision=True); assert r.pass_() == 1 and m.heldLimits.get(VIN) == HeldLimit(80, 50)
 
-def test_adopted_float_is_saved_as_an_int():                                 # ledger L26
+def test_adopted_float_is_saved_as_an_int():
     m, r, v, c = setup(ble(O.Outcome(O.DONE))); v.observe("chargeLimit", 90, "TeslaBLE"); m.desired.set(VIN, CHARGE_LIMIT, 50, "policy"); r.pass_()
     c.t += 10; v.observe("chargeLimit", 80.0, "HomeAssistant"); assert r.pass_() == 0
     assert m.heldLimits.get(VIN) is None and VIN not in m.settings["chargeLimits"]   # adopted: nothing held
@@ -85,7 +85,7 @@ def test_no_wake_to_lower_wake_to_raise_never_for_a_restore():
     assert names(p)[3:] == ["setChargeLimit"] and m.heldLimits.get(VIN) is None   # a restore raises without a wake
     assert VIN not in m.settings["chargeLimits"]                             # restored: nothing held, no entry
 
-def test_fleet_waits_for_ble_to_time_out_and_is_sent_once():                # Review Focus 1, paid counted
+def test_fleet_waits_for_ble_to_time_out_and_is_sent_once():                # paid counted
     m, r, v, c = setup(ble(O.Outcome(O.UNREACHABLE)), fleet(O.Outcome(O.DONE))); v.observe("chargeLimit", 90, "FleetAPI")
     f = prov(m, "FleetAPI"); b = prov(m, "TeslaBLE"); m.desired.set(VIN, CHARGE_LIMIT, 50, "policy")
     r.pass_(); assert len(b.calls) == 1 and f.calls == [] and m.desired.free(VIN).failingSince == 1000.0
@@ -108,7 +108,7 @@ def test_restore_to_an_absent_car_retries_hourly_and_never_wakes():
     assert [x[0] for x in b.calls] == ["setChargeLimit"]; c.t += 3599; r.pass_(); assert len(b.calls) == 1
     c.t += 1; r.pass_(); assert len(b.calls) == 2 and not any(x[0] == "wake" for x in b.calls)
 
-def test_a_restore_falls_to_fleet_without_a_wake_and_at_most_twice():    # pre-flight L4, paid counted
+def test_a_restore_falls_to_fleet_without_a_wake_and_at_most_twice():    # paid counted
     m, r, v, c = setup(ble(O.Outcome(O.UNREACHABLE)), fleet(O.Outcome(O.UNREACHABLE, "timeout"))); f = prov(m, "FleetAPI")
     m.heldLimits.set(VIN, 90, 50); v.observe("chargeLimit", 50, "FleetAPI")
     leave(v)
@@ -121,7 +121,7 @@ def test_a_restore_falls_to_fleet_without_a_wake_and_at_most_twice():    # pre-f
 def test_stale_free_failure_gets_the_real_command_over_ble_before_paid():
     m, r, v, c = setup(ble(O.Outcome(O.UNREACHABLE)), fleet(O.Outcome(O.DONE))); b, f = prov(m, "TeslaBLE"), prov(m, "FleetAPI"); v.observe("chargeLimit", 90, "FleetAPI")
     c.t += PROBE_AFTER + 300                                                  # failing since the plug-in
-    m.desired.free(VIN).failure(c() - PROBE_AFTER - 300)                     # failing long enough, but untried for > PROBE_AFTER (pre-flight M1)
+    m.desired.free(VIN).failure(c() - PROBE_AFTER - 300)                     # failing long enough, but untried for > PROBE_AFTER
     m.desired.set(VIN, CHARGE_LIMIT, 50, "policy"); r.pass_(); assert cmds(b) == ["setChargeLimit"] and f.calls == []
     r.pass_(); assert f.calls == []                                           # never two sends inside the gap
     c.t += MIN_SEND_GAP[CHARGE_LIMIT]; r.pass_(); assert len(cmds(f)) == 1    # the fresh failure lets paid go at once
@@ -131,12 +131,12 @@ def test_a_recent_free_failure_goes_paid_without_a_new_ble_try():
     c.t += PAID_AFTER[CHARGE_LIMIT]; m.desired.free(VIN).failure(c() - PAID_AFTER[CHARGE_LIMIT])  # failing since the plug-in
     m.desired.set(VIN, CHARGE_LIMIT, 50, "policy"); assert r.pass_() == 1 and b.calls == [] and cmds(f) == ["setChargeLimit"]
 
-def test_pairing_error_does_not_open_the_paid_window():                     # ledger L52
+def test_pairing_error_does_not_open_the_paid_window():
     m, r, v, c = setup(ble(O.Outcome(O.ERROR, "pairing")), fleet(O.Outcome(O.DONE))); f = prov(m, "FleetAPI"); v.observe("chargeLimit", 90, "FleetAPI")
     m.desired.set(VIN, CHARGE_LIMIT, 50, "policy"); r.pass_(); c.t += 600; r.pass_()
     assert f.calls == [] and len(prov(m, "TeslaBLE").calls) == 2 and m.desired.free(VIN).failingSince is None
 
-def test_an_open_pairing_window_holds_a_paid_fallback_already_due():       # ledger L52: the channel answers
+def test_an_open_pairing_window_holds_a_paid_fallback_already_due():       # the channel answers
     m, r, v, c = setup(ble(O.Outcome(O.ERROR, "pairing")), fleet(O.Outcome(O.DONE))); f = prov(m, "FleetAPI")
     v.observe("chargingState", "Stopped", "FleetAPI"); m.desired.free(VIN).failure(c())                 # BLE failed a moment ago
     c.t += 30; m.desired.set(VIN, CHARGING, True, "heartbeat"); r.pass_()        # BLE answers inside the pairing window
@@ -144,12 +144,12 @@ def test_an_open_pairing_window_holds_a_paid_fallback_already_due():       # led
     for _ in range(10): c.t += 60; r.pass_()
     assert f.calls == [] and m.desired.free(VIN).failingSince is None
 
-def test_unknown_ble_output_is_a_retryable_failure():                       # ledger L50 (rc 0, unknown output)
+def test_unknown_ble_output_is_a_retryable_failure():                       # rc 0, unknown output
     m, r, v, c = setup(ble(O.Outcome(O.ERROR, "unknown"))); v.observe("chargeLimit", 90, "TeslaBLE")
     m.desired.set(VIN, CHARGE_LIMIT, 50, "policy"); r.pass_(); assert m.desired.free(VIN).failingSince == c()
     c.t += RETRY[CHARGE_LIMIT]; r.pass_(); assert len(prov(m, "TeslaBLE").calls) == 2
 
-def test_a_free_channel_that_cannot_reach_the_car_still_starts_the_paid_timer():   # carry (d), paid counted
+def test_a_free_channel_that_cannot_reach_the_car_still_starts_the_paid_timer():   # paid counted
     # A free provider sends with the limit known from another channel, so its
     # real failure marks the channel
     free = ScriptedProvider("FreeCloud", 4, False, [O.Outcome(O.UNREACHABLE)], tier=C.CLOUD_FREE)
@@ -165,14 +165,14 @@ def test_a_free_channel_that_cannot_reach_the_car_still_starts_the_paid_timer():
     assert r.beforeWrite(v, a, free, None)[1].kind == O.UNREACHABLE         # unknown limit: free never sends blind
     assert r.beforeWrite(v, a._replace(provider="FleetAPI"), f, None)[1].kind == O.UNREACHABLE   # nor paid
 
-def test_failed_paid_call_retries_once_then_waits_for_a_newer_reading_or_a_new_value():   # Review Focus 2, paid counted
+def test_failed_paid_call_retries_once_then_waits_for_a_newer_reading_or_a_new_value():   # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.ERROR, "500"))); f = prov(m, "FleetAPI"); v.observe("chargeLimit", 90, "FleetAPI")
     m.desired.set(VIN, CHARGE_LIMIT, 50, "policy"); r.pass_(); assert len(f.calls) == 1
     c.t += RETRY[CHARGE_LIMIT] - 1; r.pass_(); assert len(f.calls) == 1                      # not before the gap
     c.t += 1; r.pass_(); assert len(f.calls) == 2                                            # the one blind retry, fails again
     for _ in range(10): c.t += 600; r.pass_()
     assert len(f.calls) == 2                                                                 # exactly 2 paid calls for this desire
-    v.observe("chargeLimit", 85, "FleetAPI"); c.t += 600; r.pass_(); assert len(f.calls) == 2     # the cap holds even on a new reading (I2)
+    v.observe("chargeLimit", 85, "FleetAPI"); c.t += 600; r.pass_(); assert len(f.calls) == 2     # the cap holds even on a new reading
     m.desired.set(VIN, CHARGE_LIMIT, 60, "policy", decision=True); r.pass_(); assert len(f.calls) == 3
     assert cmds(f) == names(f)                                                               # lowering: never a wake
 
@@ -201,13 +201,13 @@ def test_a_wake_held_outcome_is_not_counted_as_the_paid_call():
     for _ in range(10): c.t += 600; r.pass_()
     assert len(cmds(f)) == 2
 
-def test_a_not_sent_outcome_is_not_replanned_inside_retry():                # pre-flight H2
+def test_a_not_sent_outcome_is_not_replanned_inside_retry():
     m, r, v, c = setup(fleet(O.Outcome(O.UNREACHABLE, "wake held"))); f = prov(m, "FleetAPI"); v.observe("chargingState", "Stopped", "FleetAPI")
     m.desired.set(VIN, CHARGING, True, "heartbeat")
     for _ in range(10): r.pass_()
     assert names(f) == ["wake"]; c.t += RETRY[CHARGING]; r.pass_(); assert names(f) == ["wake", "wake"]
 
-def test_a_not_sent_refusal_lets_the_next_paid_provider_go_at_once():     # H2 with an excluding outcome
+def test_a_not_sent_refusal_lets_the_next_paid_provider_go_at_once():     # an excluding outcome
     for detail in ("signing required", "owner commands retired", "no command token"):
         first = fleet(O.Outcome(O.REFUSED, detail))
         last = ScriptedProvider("Fallback", 9, False, [O.Outcome(O.DONE)], tier=C.HA_BILLED)
@@ -216,13 +216,13 @@ def test_a_not_sent_refusal_lets_the_next_paid_provider_go_at_once():     # H2 w
         assert cmds(prov(m, "FleetAPI")) == [] and cmds(prov(m, "Fallback")) == ["setChargeLimit"], detail
         assert m.desired.record(VIN, CHARGE_LIMIT).paidSends == 1             # the refusal spent none
 
-def test_no_resubmit_loop_during_a_30_minute_wake_hold():                   # pre-flight H2, paid counted
+def test_no_resubmit_loop_during_a_30_minute_wake_hold():                   # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.UNREACHABLE, "wake held"))); f = prov(m, "FleetAPI"); v.observe("chargingState", "Stopped", "FleetAPI")
     m.desired.set(VIN, CHARGING, True, "heartbeat"); submitted = 0
     for _ in range(1800): c.t += 1; submitted += r.pass_()
     assert submitted == 30 and names(f) == ["wake"] * 30 and cmds(f) == []      # one per RETRY[CHARGING]; 0 paid requests
 
-def test_paid_retry_never_wakes_and_a_failed_wake_gets_no_blind_retry():   # pre-flight M8, paid counted
+def test_paid_retry_never_wakes_and_a_failed_wake_gets_no_blind_retry():   # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.DONE), O.Outcome(O.ERROR, "500"))); f = prov(m, "FleetAPI"); v.observe("chargeLimit", 60, "FleetAPI")
     m.desired.set(VIN, CHARGE_LIMIT, 80, "policy"); r.pass_()                                 # a raise: wake + command
     c.t += RETRY[CHARGE_LIMIT]; r.pass_(); assert names(f) == ["wake", "setChargeLimit", "setChargeLimit"]   # retry: no wake
@@ -232,12 +232,12 @@ def test_paid_retry_never_wakes_and_a_failed_wake_gets_no_blind_retry():   # pre
     m.desired.set(VIN, CHARGE_LIMIT, 80, "policy"); r.pass_()                                 # the wake itself fails: "wake asleep"
     for _ in range(10): c.t += 600; r.pass_()
     # No blind command: each arm's follow-up wakes again, and a spent arm re-arms once (the real Fleet
-    # provider holds each wake 30 min, a free online check until then: parity row 4b)
+    # provider holds each wake 30 min, a free online check until then)
     rec = m.desired.record(VIN, CHARGE_LIMIT)
     assert names(f) == ["wake"] * 4 and rec.lastOutcome.detail == "wake asleep"
     assert rec.paidSends == 2 and rec.rearmed                                                # spent: nothing more without a reading
 
-def test_a_scheduled_charge_is_left_alone():                                # pre-flight H3, paid counted
+def test_a_scheduled_charge_is_left_alone():                                # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.DONE))); f = prov(m, "FleetAPI"); v.observe("chargingState", "Stopped", "FleetAPI")
     v.observe("scheduledChargingPending", True, "FleetAPI"); m.desired.set(VIN, CHARGING, True, "heartbeat")
     assert r.pass_() == 0 and f.calls == []
@@ -247,7 +247,7 @@ def test_a_start_to_a_car_that_cannot_charge_is_left_alone():
     m, r, v, c = setup(fleet(O.Outcome(O.DONE))); f = prov(m, "FleetAPI"); v.observe("chargingState", "Disconnected", "FleetAPI")
     m.desired.set(VIN, CHARGING, True, "heartbeat"); assert r.pass_() == 0 and f.calls == []
 
-def test_a_refused_fleet_wake_does_not_exclude_fleet_for_the_car():        # Task 8, paid counted
+def test_a_refused_fleet_wake_does_not_exclude_fleet_for_the_car():        # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.UNREACHABLE, "wake refused"), O.Outcome(O.DONE))); f = prov(m, "FleetAPI"); v.observe("chargeLimit", 60, "FleetAPI")
     m.desired.set(VIN, CHARGE_LIMIT, 80, "policy"); r.pass_()
     assert names(f) == ["wake"] and m.desired.record(VIN, CHARGE_LIMIT).excluded == {}
@@ -284,7 +284,7 @@ def test_a_rules_settled_restore_clears_the_desire_and_does_not_loop():
     assert m.heldLimits.get(VIN) is None                                      # hand-set limit stands: nothing held
     for _ in range(5): assert r.pass_() == 0                                                   # real clock, no busy loop
 
-def test_a_satisfied_outcome_without_a_stamp_is_not_resent_until_new_evidence():   # N1, paid repeat counted
+def test_a_satisfied_outcome_without_a_stamp_is_not_resent_until_new_evidence():   # paid repeat counted
     m, r, v, c = setup(fleet(O.Outcome(O.SATISFIED, "not_charging"))); f = prov(m, "FleetAPI"); v.observe("chargingState", "Charging", "FleetAPI")
     m.desired.set(VIN, CHARGING, False, "distributor"); r.pass_()
     for _ in range(5): r.pass_()
@@ -292,15 +292,15 @@ def test_a_satisfied_outcome_without_a_stamp_is_not_resent_until_new_evidence():
     c.t += 10; v.observe("chargingState", "Starting", "FleetAPI"); assert r.pass_() == 0               # new evidence inside RETRY: still held
     c.t += RETRY[CHARGING]; assert r.pass_() == 1 and names(f) == ["stopCharging"] * 2                 # new evidence past RETRY: one more
     for _ in range(10): c.t += 600; v.observe("chargingState", "Charging", "FleetAPI"); r.pass_()
-    assert names(f) == ["stopCharging"] * 2                                                           # and never a third (I2)
+    assert names(f) == ["stopCharging"] * 2                                                           # and never a third
 
-def test_a_late_report_for_a_replaced_attempt_does_not_clear_a_newer_one():   # ledger L16
+def test_a_late_report_for_a_replaced_attempt_does_not_clear_a_newer_one():
     m, r, v, c = setup(ble(O.Outcome(O.DONE))); v.observe("chargeLimit", 90, "TeslaBLE"); m.desired.set(VIN, CHARGE_LIMIT, 50, "policy")
     newer = r.plan(v, CHARGE_LIMIT, c()); old = newer._replace(value=40)
     r.report(old, O.Outcome(O.ERROR, "replaced")); r.report(old, O.Outcome(O.DONE))
     rec = m.desired.record(VIN, CHARGE_LIMIT); assert rec.inFlight is newer and rec.lastOutcome is None
 
-def test_a_debug_one_shot_report_is_ignored():                              # pre-flight L2
+def test_a_debug_one_shot_report_is_ignored():
     m, r, v, c = setup(fleet(O.Outcome(O.DONE)))
     r.report(Attempt(VIN, None, C.WAKE, None, "FleetAPI", False, None, False, c()), O.Outcome(O.DONE)); assert m.desired.peek(VIN) is None
 
@@ -310,7 +310,7 @@ def test_pass_is_bounded_and_survives_a_raising_provider():
     p.setChargeLimit = boom; m.desired.set(VIN, CHARGE_LIMIT, 50, "policy")
     assert r.pass_() == 1 and m.desired.record(VIN, CHARGE_LIMIT).lastOutcome.kind == O.ERROR and r.pass_() == 0
 
-def test_a_submit_that_raises_or_is_refused_never_leaves_the_aspect_in_flight():   # pre-flight L10
+def test_a_submit_that_raises_or_is_refused_never_leaves_the_aspect_in_flight():
     m, r, v, c = setup(ble(O.Outcome(O.DONE))); v.observe("chargeLimit", 90, "TeslaBLE"); m.desired.set(VIN, CHARGE_LIMIT, 50, "policy")
     def boom(attempt): raise RuntimeError("x")
     r.submit = boom; assert r.pass_() == 0 and m.desired.record(VIN, CHARGE_LIMIT).inFlight is None
@@ -323,20 +323,20 @@ def test_the_thread_runs_a_pass_on_a_change_and_exits_on_stop():
     while not b.calls and time.time() < deadline: time.sleep(0.01)
     r.stop(); r.join(3); assert b.calls == [("setChargeLimit", VIN, 50)] and not r.is_alive() and r.name == "VehicleReconciler" and r.daemon
 
-# Fix round 1
+# In-flight changes and paid-call caps
 
-def test_a_stop_set_while_a_start_is_in_flight_is_sent_on_the_next_pass():   # C1, paid counted
+def test_a_stop_set_while_a_start_is_in_flight_is_sent_on_the_next_pass():   # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.DONE))); f = prov(m, "FleetAPI"); v.observe("chargingState", "Stopped", "FleetAPI")
     start = f.startCharging
     def midFlight(vin): c.t += 1; m.desired.set(VIN, CHARGING, False, "distributor"); c.t += 2; return start(vin)
     f.startCharging = midFlight; m.desired.set(VIN, CHARGING, True, "heartbeat"); r.pass_()
     rec = m.desired.record(VIN, CHARGING); assert rec.settledAt is None and rec.paidAt is None and rec.inFlight is None
-    assert r.pass_() == 0 and names(f) == ["wake", "startCharging"]          # the late start still spaces the stop (I5)
+    assert r.pass_() == 0 and names(f) == ["wake", "startCharging"]          # the late start still spaces the stop
     c.t += MIN_SEND_GAP[CHARGING]; assert r.pass_() == 1 and names(f) == ["wake", "startCharging", "stopCharging"]
     for _ in range(10): c.t += 600; r.pass_()
     assert len(cmds(f)) == 2
 
-def test_a_limit_changed_while_in_flight_sends_the_new_value():             # C1
+def test_a_limit_changed_while_in_flight_sends_the_new_value():
     m, r, v, c = setup(fleet(O.Outcome(O.DONE))); f = prov(m, "FleetAPI"); v.observe("chargeLimit", 90, "FleetAPI")
     send = f.setChargeLimit
     def midFlight(vin, limit):
@@ -347,13 +347,13 @@ def test_a_limit_changed_while_in_flight_sends_the_new_value():             # C1
     assert not settled(m.desired, VIN, CHARGE_LIMIT) and r.pass_() == 1 and [x[2] for x in f.calls if x[0] != "wake"] == [50, 60]
     assert settled(m.desired, VIN, CHARGE_LIMIT) and m.heldLimits.get(VIN) == HeldLimit(90, 60)
 
-def test_a_stop_set_after_a_start_s_wake_held_goes_on_the_first_pass():    # I1
+def test_a_stop_set_after_a_start_s_wake_held_goes_on_the_first_pass():
     m, r, v, c = setup(fleet(O.Outcome(O.UNREACHABLE, "wake held"), O.Outcome(O.DONE))); f = prov(m, "FleetAPI"); v.observe("chargingState", "Stopped", "FleetAPI")
     m.desired.set(VIN, CHARGING, True, "heartbeat"); r.pass_(); assert names(f) == ["wake"]
     c.t += 5; v.observe("chargingState", "Charging", "TeslaMateVehicle"); m.desired.set(VIN, CHARGING, False, "distributor")
     assert r.pass_() == 1 and names(f) == ["wake", "stopCharging"]
 
-def test_a_failing_paid_call_under_a_poll_pays_at_most_twice_an_hour():   # I2, paid counted
+def test_a_failing_paid_call_under_a_poll_pays_at_most_twice_an_hour():   # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.ERROR, "500"))); f = prov(m, "FleetAPI"); v.observe("chargeLimit", 90, "FleetAPI")
     m.desired.set(VIN, CHARGE_LIMIT, 50, "policy")
     for _ in range(60):
@@ -361,7 +361,7 @@ def test_a_failing_paid_call_under_a_poll_pays_at_most_twice_an_hour():   # I2, 
         for _ in range(6): c.t += 10; r.pass_()
     assert len(cmds(f)) == 2
 
-def test_a_satisfied_stop_with_a_stale_feed_pays_once_an_hour():          # I2, paid counted
+def test_a_satisfied_stop_with_a_stale_feed_pays_once_an_hour():          # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.SATISFIED, "not_charging"))); f = prov(m, "FleetAPI"); v.observe("chargingState", "Charging", "FleetAPI")
     m.desired.set(VIN, CHARGING, False, "distributor")
     for _ in range(60):
@@ -369,7 +369,7 @@ def test_a_satisfied_stop_with_a_stale_feed_pays_once_an_hour():          # I2, 
         for _ in range(6): c.t += 10; r.pass_()
     assert cmds(f) == ["stopCharging"]
 
-def test_the_blind_retry_and_a_fallback_buy_no_paid_read():                 # I3, paid reads counted
+def test_the_blind_retry_and_a_fallback_buy_no_paid_read():                 # paid reads counted
     m, r, v, c = setup(fleet(O.Outcome(O.ERROR, "500"))); f = prov(m, "FleetAPI"); src = f.reads(90, cost=C.FLEET_DATA)
     v.observe("chargeLimit", 90, "FleetAPI")
     m.desired.set(VIN, CHARGE_LIMIT, 50, "policy")
@@ -383,9 +383,9 @@ def test_the_blind_retry_and_a_fallback_buy_no_paid_read():                 # I3
     for _ in range(360): c.t += 10; r.pass_()
     assert cmds(f) == ["setChargeLimit"] and src.fetched == 0                # the fallback reads nothing: 320 s is fresh enough
 
-# Fix round 2
+# Re-arming sends that never reached the car; a start waits for the limit
 
-def test_paid_sends_that_never_reached_the_car_rearm_on_a_reading_after_it_wakes():   # N1 ruling 1, paid counted
+def test_paid_sends_that_never_reached_the_car_rearm_on_a_reading_after_it_wakes():   # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.UNREACHABLE, "408"))); f = prov(m, "FleetAPI"); v.observe("chargeLimit", 90, "FleetAPI")
     m.desired.set(VIN, CHARGE_LIMIT, 50, "policy"); r.pass_(); c.t += RETRY[CHARGE_LIMIT]; r.pass_(); assert len(cmds(f)) == 2
     for _ in range(60):                                                       # asleep an hour: only the TWC heartbeat reads
@@ -398,11 +398,11 @@ def test_paid_sends_that_never_reached_the_car_rearm_on_a_reading_after_it_wakes
     assert len(cmds(f)) == 4                                                  # at most 2 per re-arm
     f.outcomes = [O.Outcome(O.DONE)]
     for _ in range(36): c.t += 100; v.observe("chargeLimit", 90, "FleetAPI"); r.pass_()
-    assert len(cmds(f)) == 4                                                  # one re-arm per desire (I2)
+    assert len(cmds(f)) == 4                                                  # one re-arm per desire
     m.desired.set(VIN, CHARGE_LIMIT, 55, "policy", decision=True); r.pass_()
     assert len(cmds(f)) == 5 and v.believed("chargeLimit").value == 55        # a new value is a new desire
 
-def test_a_start_wakes_the_car_for_the_limit_first():                      # N1 ruling 2, paid counted
+def test_a_start_wakes_the_car_for_the_limit_first():                      # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.UNREACHABLE, "408"))); f = prov(m, "FleetAPI")
     v.observe("batteryLevel", 40, "TeslaMateVehicle")   # below the limit: it charges
     v.observe("chargeLimit", 90, "FleetAPI"); v.observe("chargingState", "Stopped", "FleetAPI")
@@ -412,7 +412,7 @@ def test_a_start_wakes_the_car_for_the_limit_first():                      # N1 
     assert names(f) == ["wake", "wake", "wake", "setChargeLimit", "wake", "startCharging"]   # a charging car's lower wakes: the wakes fail asleep, the limit waits
     assert v.lastWrite("chargeLimit").at < v.lastWrite("chargingState").at   # never charges on the old limit
 
-def test_a_start_waits_for_an_unsettled_limit():                           # N1 ruling 2
+def test_a_start_waits_for_an_unsettled_limit():
     m, r, v, c = setup(ble(O.Outcome(O.UNREACHABLE)), fleet(O.Outcome(O.DONE))); f = prov(m, "FleetAPI")
     v.observe("batteryLevel", 40, "TeslaMateVehicle")   # below the limit: it charges
     v.observe("chargeLimit", 90, "FleetAPI"); v.observe("chargingState", "Stopped", "FleetAPI")
@@ -429,26 +429,26 @@ def test_a_limit_no_provider_can_deliver_never_holds_a_start():
     m.desired.set(VIN, CHARGE_LIMIT, 50, "policy"); m.desired.set(VIN, CHARGING, True, "heartbeat")
     assert r.pass_() == 1 and names(f) == ["wake", "startCharging"]
 
-def test_a_desire_set_during_a_pass_still_counts_its_paid_sends():         # N2, paid counted
+def test_a_desire_set_during_a_pass_still_counts_its_paid_sends():         # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.ERROR, "500"))); f = prov(m, "FleetAPI"); v.observe("chargeLimit", 90, "FleetAPI")
     m.desired.set(VIN, CHARGE_LIMIT, 50, "policy"); r.pass_(now=c() - 0.01)
     for _ in range(12 * 36): c.t += 100; r.pass_()
     assert len(cmds(f)) == 2
 
 
-# Task 10: one minimum send gap; only a reading that reached the car re-arms (c2); a refused limit is spent (c4)
+# One minimum send gap; only a reading that reached the car re-arms; a refused limit is spent
 
 
 def calls_named(p, name): return [x for x in p.calls if x[0] == name]
 
-def test_min_send_gap_spaces_a_start_stop_flip_on_any_provider():          # replaces HA's 10 s gate
+def test_min_send_gap_spaces_a_start_stop_flip_on_any_provider():
     for provider in (ha(O.Outcome(O.DONE)), ble(O.Outcome(O.DONE))):
         m, r, v, c = setup(provider); p = prov(m, provider.name); v.observe("chargingState", "Stopped", "FleetAPI")
         m.desired.set(VIN, CHARGING, True, "heartbeat"); assert r.pass_() == 1; m.desired.set(VIN, CHARGING, False, "heartbeat")
         c.t += 9; assert r.pass_() == 0; c.t += 1; assert r.pass_() == 1
         assert cmds(p) == ["startCharging", "stopCharging"]
 
-def test_min_send_gap_holds_when_the_flip_lands_while_the_start_is_in_flight():   # I5
+def test_min_send_gap_holds_when_the_flip_lands_while_the_start_is_in_flight():
     m, r, v, c = setup(ha(O.Outcome(O.DONE))); h = prov(m, "HomeAssistant"); v.observe("chargingState", "Stopped", "FleetAPI")
     start = h.startCharging
     def midFlight(vin): m.desired.set(VIN, CHARGING, False, "distributor"); return start(vin)
@@ -457,13 +457,13 @@ def test_min_send_gap_holds_when_the_flip_lands_while_the_start_is_in_flight(): 
     c.t += 9; assert r.pass_() == 0 and cmds(h) == ["startCharging"]
     c.t += 1; assert r.pass_() == 1 and cmds(h) == ["startCharging", "stopCharging"]
 
-def test_amps_gap_is_fifteen_seconds():                                      # I6
+def test_amps_gap_is_fifteen_seconds():
     m, r, v, c = setup(ble(O.Outcome(O.DONE))); b = prov(m, "TeslaBLE")
     m.desired.set(VIN, AMPS, 10, "distributor"); assert r.pass_() == 1
     m.desired.set(VIN, AMPS, 12, "distributor"); c.t += 14; assert r.pass_() == 0
     c.t += 1; assert r.pass_() == 1 and [x[2] for x in b.calls if x[0] == "setAmps"] == [10, 12]
 
-def test_ha_republishing_the_limit_every_minute_does_not_rearm_paid_sends():   # c2, paid counted
+def test_ha_republishing_the_limit_every_minute_does_not_rearm_paid_sends():   # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.UNREACHABLE, "408"))); f = prov(m, "FleetAPI"); v.observe("chargeLimit", 90, "FleetAPI")
     m.desired.set(VIN, CHARGE_LIMIT, 50, "policy")
     for _ in range(60): c.t += 60; v.observe("chargeLimit", 90, "HomeAssistant"); r.pass_()
@@ -471,31 +471,31 @@ def test_ha_republishing_the_limit_every_minute_does_not_rearm_paid_sends():   #
     v.observe("chargeLimit", 90, "FleetAPI"); c.t += RETRY[CHARGE_LIMIT]; r.pass_(); assert len(cmds(f)) == 3   # a live read re-arms
     assert f.calls == calls_named(f, "setChargeLimit")                       # a lower: never a wake
 
-def test_a_live_read_followed_by_an_ha_republish_still_rearms():            # I3, paid counted
+def test_a_live_read_followed_by_an_ha_republish_still_rearms():            # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.UNREACHABLE, "408"))); f = prov(m, "FleetAPI"); v.observe("chargeLimit", 90, "FleetAPI")
     m.desired.set(VIN, CHARGE_LIMIT, 50, "policy"); r.pass_(); c.t += RETRY[CHARGE_LIMIT]; r.pass_(); assert len(cmds(f)) == 2
     c.t += 600; v.observe("chargeLimit", 90, "FleetAPI"); c.t += 5; v.observe("chargeLimit", 90, "HomeAssistant")
     r.pass_(); assert len(cmds(f)) == 3
 
-def test_a_changed_value_from_a_republishing_source_rearms():              # c2: a new value means the car answered
+def test_a_changed_value_from_a_republishing_source_rearms():              # a new value means the car answered
     m, r, v, c = setup(fleet(O.Outcome(O.UNREACHABLE, "408"))); f = prov(m, "FleetAPI"); v.observe("chargeLimit", 90, "FleetAPI")
     m.desired.set(VIN, CHARGE_LIMIT, 50, "policy"); r.pass_(); c.t += RETRY[CHARGE_LIMIT]; r.pass_()
     c.t += 600; v.observe("chargeLimit", 80, "TeslaMateVehicle"); r.pass_()
     assert m.desired.get(VIN, CHARGE_LIMIT).value == 50 and len(cmds(f)) == 3
 
-def test_streaming_telemetry_with_fleet_408_is_bounded_per_desire():        # I2, user decision U2, paid counted
+def test_streaming_telemetry_with_fleet_408_is_bounded_per_desire():        # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.UNREACHABLE, "408"))); f = prov(m, "FleetAPI"); v.observe("chargeLimit", 90, "FleetAPI")
     m.desired.set(VIN, CHARGE_LIMIT, 50, "policy")
     for _ in range(120): c.t += 30; v.observe("chargeLimit", 90, "FleetTelemetryMQTT"); r.pass_()
     assert len(cmds(f)) <= 4 and len(calls_named(f, "wake")) <= 1            # at most $0.004 per desire, not per RETRY
 
-def test_streaming_telemetry_with_fleet_408_on_a_start_is_bounded_per_desire():   # I2 for start: wakes counted too
+def test_streaming_telemetry_with_fleet_408_on_a_start_is_bounded_per_desire():   # wakes counted too
     m, r, v, c = setup(fleet(O.Outcome(O.UNREACHABLE, "408"))); f = prov(m, "FleetAPI"); v.observe("chargingState", "Stopped", "FleetAPI")
     m.desired.set(VIN, CHARGING, True, "heartbeat")
     for _ in range(120): c.t += 30; v.observe("chargingState", "Stopped", "FleetTelemetryMQTT"); r.pass_()
     assert len(f.calls) <= 4                                                 # each failed wake is the attempt's one paid call
 
-def test_lowered_limit_reaches_a_car_that_wakes_to_charge_on_teslamate():  # I4, paid counted
+def test_lowered_limit_reaches_a_car_that_wakes_to_charge_on_teslamate():  # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.UNREACHABLE, "408"), O.Outcome(O.UNREACHABLE, "408"), O.Outcome(O.DONE))); f = prov(m, "FleetAPI")
     v.observe("chargeLimit", 90, "FleetAPI"); m.desired.set(VIN, CHARGE_LIMIT, 50, "policy"); r.pass_(); c.t += RETRY[CHARGE_LIMIT]; r.pass_()
     assert len(cmds(f)) == 2
@@ -504,13 +504,13 @@ def test_lowered_limit_reaches_a_car_that_wakes_to_charge_on_teslamate():  # I4,
     for _ in range(10): c.t += 600; v.observe("chargingState", "Charging", "TeslaMateVehicle"); r.pass_()
     assert len(cmds(f)) == 3                                                 # once per desire
 
-def test_a_charging_reading_rearms_a_never_reached_limit_once_per_desire():   # I4 with Fleet still failing, paid counted
+def test_a_charging_reading_rearms_a_never_reached_limit_once_per_desire():   # Fleet still failing, paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.UNREACHABLE, "408"))); f = prov(m, "FleetAPI")
     v.observe("chargeLimit", 90, "FleetAPI"); m.desired.set(VIN, CHARGE_LIMIT, 50, "policy"); r.pass_(); c.t += RETRY[CHARGE_LIMIT]; r.pass_()
     for _ in range(20): c.t += 600; v.observe("chargingState", "Charging", "TeslaMateVehicle"); r.pass_()
     assert len(cmds(f)) == 4 and calls_named(f, "wake") == []
 
-def test_a_refused_limit_does_not_block_the_start_forever():                # c4, paid counted
+def test_a_refused_limit_does_not_block_the_start_forever():                # paid counted
     m, r, v, c = setup(ha(O.Outcome(O.REFUSED, "403"), O.Outcome(O.DONE))); h = prov(m, "HomeAssistant")
     v.observe("batteryLevel", 40, "TeslaMateVehicle")   # below the limit: it charges
     v.observe("chargeLimit", 60, "HomeAssistant"); v.observe("chargingState", "Stopped", "HomeAssistant")
@@ -518,7 +518,7 @@ def test_a_refused_limit_does_not_block_the_start_forever():                # c4
     for _ in range(5): c.t += 61; r.pass_()
     assert cmds(h).count("setChargeLimit") == 1 and cmds(h).count("startCharging") == 1
 
-def test_a_refused_limit_with_a_paired_ble_whose_radio_is_down_still_blocks_the_start():   # M11
+def test_a_refused_limit_with_a_paired_ble_whose_radio_is_down_still_blocks_the_start():
     down = ScriptedProvider("TeslaBLE", 2, True, [O.Outcome(O.UNREACHABLE, "timeout")])         # paired: ready, but not answering
     m, r, v, c = setup(down, ha(O.Outcome(O.REFUSED, "403"), O.Outcome(O.DONE))); h = prov(m, "HomeAssistant")
     v.observe("chargeLimit", 60, "HomeAssistant"); v.observe("chargingState", "Stopped", "HomeAssistant")
@@ -527,7 +527,7 @@ def test_a_refused_limit_with_a_paired_ble_whose_radio_is_down_still_blocks_the_
     assert cmds(h) == ["setChargeLimit"] and "startCharging" not in cmds(down)  # BLE may deliver the limit once its radio is back
     assert m.desired.record(VIN, CHARGE_LIMIT).excluded == {"HomeAssistant": O.REFUSED}
 
-def test_an_unpaired_ble_does_not_hold_the_start_of_a_car_ha_refused():    # review I2, paid counted
+def test_an_unpaired_ble_does_not_hold_the_start_of_a_car_ha_refused():    # paid counted
     unpaired = ScriptedProvider("TeslaBLE", 2, True, [O.Outcome(O.DONE)], readyFor=lambda vehicle, cap: False)
     m, r, v, c = setup(unpaired, ha(O.Outcome(O.REFUSED, "403"), O.Outcome(O.DONE))); h = prov(m, "HomeAssistant")
     v.observe("batteryLevel", 40, "TeslaMateVehicle")   # below the limit: it charges
@@ -536,7 +536,7 @@ def test_an_unpaired_ble_does_not_hold_the_start_of_a_car_ha_refused():    # rev
     for _ in range(5): c.t += 61; r.pass_()
     assert cmds(h) == ["setChargeLimit", "startCharging"] and unpaired.calls == []
 
-def test_a_limit_held_unsent_by_a_refusal_does_not_block_the_start():     # c4, NOT_SENT refusals
+def test_a_limit_held_unsent_by_a_refusal_does_not_block_the_start():     # NOT_SENT refusals
     for detail in ("wake refused", "no command token"):
         f = fleet(O.Outcome(O.UNREACHABLE if detail == "wake refused" else O.REFUSED, detail))
         m, r, v, c = setup(f); f = prov(m, "FleetAPI"); limit = m.desired.record(VIN, CHARGE_LIMIT)
@@ -544,12 +544,12 @@ def test_a_limit_held_unsent_by_a_refusal_does_not_block_the_start():     # c4, 
         assert r._limitSpent(v, limit)
     limit.lastOutcome = O.Outcome(O.UNREACHABLE, "wake held"); assert not r._limitSpent(v, limit)
 
-def test_an_unreached_limit_whose_one_rearm_is_spent_no_longer_blocks_the_start():   # c4 with the I2 cap
+def test_an_unreached_limit_whose_one_rearm_is_spent_no_longer_blocks_the_start():   # with the per-desire cap
     m, r, v, c = setup(fleet(O.Outcome(O.UNREACHABLE, "408"))); f = prov(m, "FleetAPI"); limit = m.desired.record(VIN, CHARGE_LIMIT)
     limit.paidSends, limit.paidReached, limit.rearmed = 2, False, False; assert not r._limitSpent(v, limit)   # it can still ride the start's wake
     limit.rearmed = True; assert r._limitSpent(v, limit)
 
-def test_a_limit_whose_ride_wake_failed_does_not_block_the_start_forever():   # c4 with the I2 cap, paid counted
+def test_a_limit_whose_ride_wake_failed_does_not_block_the_start_forever():   # with the per-desire cap, paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.UNREACHABLE, "408"))); f = prov(m, "FleetAPI")
     v.observe("batteryLevel", 40, "TeslaMateVehicle")   # below the limit: it charges
     v.observe("chargeLimit", 90, "FleetAPI"); v.observe("chargingState", "Stopped", "FleetAPI")
@@ -558,7 +558,7 @@ def test_a_limit_whose_ride_wake_failed_does_not_block_the_start_forever():   # 
     assert names(f) == ["wake", "wake", "wake"] and m.desired.record(VIN, CHARGE_LIMIT).rearmed
     for _ in range(60):                                                       # an hour of TeslaMate republishing, unchanged
         c.t += 60; v.observe("chargeLimit", 90, "TeslaMateVehicle"); v.observe("chargingState", "Stopped", "TeslaMateVehicle"); r.pass_()
-    # The start went with its own wake: bounded, not stalled. Each desire's I2 cap: the limit's 4 and the
+    # The start went with its own wake: bounded, not stalled. Each desire's cap: the limit's 4 and the
     # start's 4, failed wakes re-arming once (this scripted provider has no wake hold; Fleet's spaces them 30 min)
     assert names(f)[3] == "wake" and len(f.calls) <= 8
 
@@ -574,7 +574,7 @@ def sleepy(f, v):
         return O.Outcome(O.DONE)
     f._next = nxt
 
-def test_a_lowered_limit_that_failed_once_rides_the_start_s_wake():       # review I1, paid counted
+def test_a_lowered_limit_that_failed_once_rides_the_start_s_wake():       # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.DONE))); f = prov(m, "FleetAPI")
     v.observe("batteryLevel", 40, "TeslaMateVehicle")   # below the limit: it charges
     v.observe("chargeLimit", 90, "FleetAPI"); v.observe("chargingState", "Stopped", "FleetAPI"); sleepy(f, v)
@@ -584,7 +584,7 @@ def test_a_lowered_limit_that_failed_once_rides_the_start_s_wake():       # revi
     assert names(f) == ["wake", "setChargeLimit", "wake", "startCharging"]
     assert v.believed("chargeLimit").value == 50 and v.lastWrite("chargeLimit").at < v.lastWrite("chargingState").at
 
-def test_a_rearm_resets_the_blind_retry_and_keeps_the_cap():               # review I1, paid counted
+def test_a_rearm_resets_the_blind_retry_and_keeps_the_cap():               # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.UNREACHABLE, "408"))); f = prov(m, "FleetAPI"); v.observe("chargeLimit", 60, "FleetAPI")
     m.desired.set(VIN, CHARGE_LIMIT, 50, "policy"); r.pass_()                 # a lower: no wake, its blind retry due
     c.t += RETRY[CHARGE_LIMIT]; v.observe("chargeLimit", 60, "FleetAPI"); r.pass_()   # a live read re-arms first
@@ -592,21 +592,20 @@ def test_a_rearm_resets_the_blind_retry_and_keeps_the_cap():               # rev
     for _ in range(40): c.t += 300; v.observe("chargeLimit", 60, "FleetAPI"); r.pass_()
     assert len(cmds(f)) <= 4 and calls_named(f, "wake") == []
 
-def test_an_unsupported_free_provider_falls_through_without_the_gap():    # review M1
+def test_an_unsupported_free_provider_falls_through_without_the_gap():
     m, r, v, c = setup(ble(O.Outcome(O.UNSUPPORTED, "no claim")), fleet(O.Outcome(O.DONE))); f = prov(m, "FleetAPI")
     v.observe("chargingState", "Charging", "FleetAPI"); m.desired.set(VIN, CHARGING, False, "distributor")
     r.pass_(); assert m.desired.record(VIN, CHARGING).lastSentAt == 0         # nothing changed on the car: no gap
     assert r.pass_() == 1 and cmds(f) == ["stopCharging"]
 
-def test_a_complete_reading_does_not_rearm_a_lowered_limit():              # review M3, paid counted
+def test_a_complete_reading_does_not_rearm_a_lowered_limit():              # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.UNREACHABLE, "408"))); f = prov(m, "FleetAPI")
     v.observe("chargeLimit", 90, "FleetAPI"); m.desired.set(VIN, CHARGE_LIMIT, 50, "policy"); r.pass_(); c.t += RETRY[CHARGE_LIMIT]; r.pass_()
     for _ in range(20): c.t += 600; v.observe("chargingState", "Complete", "TeslaMateVehicle"); r.pass_()
     assert len(cmds(f)) == 2 and not m.desired.record(VIN, CHARGE_LIMIT).rearmed
 
 
-# 12b fix round 1 (review M8; deleted-test audit rows 63, 68, 69, 71): Fleet,
-# then Home Assistant, never both for one desire
+# Fleet, then Home Assistant, never both for one desire
 
 def want(m, v, aspect, value):
     if aspect == CHARGE_LIMIT: v.observe("chargeLimit", 90, "FleetAPI")
@@ -635,7 +634,7 @@ def test_ha_is_reached_only_once_fleet_has_refused_or_is_unavailable(aspect, val
     want(m2, v2, aspect, value); r2.pass_(); assert len(cmds(prov(m2, "HomeAssistant"))) == 1   # Fleet unavailable: HA at once
 
 
-def test_a_restore_stamps_the_outside_value():                             # deleted-test audit row 16
+def test_a_restore_stamps_the_outside_value():
     m, r, v, c = setup(ble(O.Outcome(O.DONE))); m.heldLimits.set(VIN, 90, 50); v.observe("chargeLimit", 50, "TeslaBLE")
     leave(v)
     m.desired.set(VIN, CHARGE_LIMIT, 90, "restore", restore=True); r.pass_()

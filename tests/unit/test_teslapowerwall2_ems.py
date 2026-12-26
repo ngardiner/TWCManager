@@ -42,7 +42,7 @@ class TestTeslaPowerwall2Initialization:
     """Test TeslaPowerwall2 module initialization."""
 
     def test_instances_keep_their_own_fetch_cache(self):
-        """One Powerwall's cached fetches must not rate-limit another (#691)."""
+        """One Powerwall's cached fetches must not rate-limit another."""
         master = Mock()
         master.config = {
             "config": {},
@@ -181,7 +181,7 @@ class TestStormWatchTokenSlots:
 
     def test_storm_watch_times_out_and_logs_no_exception_text(
         self, requests_mock, caplog
-    ):   # slim Task 13: a 10 s bound, and the type alone in the log
+    ):   # a 10 s bound, and the type alone in the log
         import requests
         from tests.unit.teslatokens import fleet_token, new_api
 

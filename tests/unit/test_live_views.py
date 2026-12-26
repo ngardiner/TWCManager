@@ -217,7 +217,7 @@ def test_gen3_without_vitals_reports_none(idle_master):
                                "sessionEnergyWh": None}
 
 
-def test_points_with_missing_facts(idle_master):  # Review Focus 4
+def test_points_with_missing_facts(idle_master):
     view = chargingPointsView(idle_master)  # idle Gen2 (no car), Gen3 with empty vitals
     assert len(view["points"]) == 2
     for p in view["points"]:
@@ -509,7 +509,7 @@ def test_vehicle_fingerprint_matches_page():
     assert pageFingerprint(m, "home") == fingerprint("home")
 
 
-def test_vehicles_view_on_fresh_settings():  # Review Focus 5
+def test_vehicles_view_on_fresh_settings():
     m = master(); m.settings = {"VehicleGroups": {}}
     v = vehiclesView(m)
     assert v["history"] == [] and v["spend"] == {"fleet": False, "telemetry": False, "month": None}
@@ -567,7 +567,7 @@ def test_get_vehicles_route():
     assert entry(data)["vin"] == CAR
 
 
-def test_get_vehicle_route_variants():  # Review Focus 2
+def test_get_vehicle_route_variants():
     m = master()
     for path in ("/api/getVehicle/" + CAR.lower(), "/api/getVehicle/" + CAR + "/"):
         status, headers, body = callAPI(m, path)

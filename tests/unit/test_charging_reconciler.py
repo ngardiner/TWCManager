@@ -1,6 +1,6 @@
 # tests/unit/test_charging_reconciler.py: charging on/off is stateless
 # desired state, decided by the Gen2 heartbeat each cycle and delivered by
-# the reconciler (slim Task 12a)
+# the reconciler
 import re
 import threading
 import time
@@ -35,7 +35,7 @@ def onTwc(m, v):
     v.observe("twcVin", "8244", "TWC"); s = slave(m); s.currentVIN = VIN; return s
 
 def slave(m):
-    # Only a protocol 2 TWC decides start and stop, as on main
+    # Only a protocol 2 TWC decides start and stop
     s = m.getSlaveTWCs()[0]; s.protocolVersion = 2; return s
 
 def ready_to_stop(m):
@@ -53,12 +53,12 @@ def test_heartbeat_stop_is_sent_once_and_a_stale_read_does_not_reassert():
     for _ in range(5): c.t += 61; assert r.pass_() == 0
     assert m.desired.get(VIN, CHARGING).value is False and len(b.calls) == 1
 
-def test_heartbeat_skips_the_registry_write_for_a_pending_vin():             # S1
+def test_heartbeat_skips_the_registry_write_for_a_pending_vin():
     m, r, v, c = setup(ble(O.Outcome(O.DONE))); s = slave(m); s.currentVIN = "5YJ3E1EA1KF000009"                # heard, not yet confirmed: not in the registry
     drive(m, s, amps_actual=12.0); assert m.vehicleRegistry.get("5YJ3E1EA1KF000009") is None                                 # no raise, nothing created
     s.currentVIN = VIN; drive(m, s, amps_actual=12.0); assert v.latest("actualCurrent").value == 12.0 and v.latest("actualCurrent").source == "Gen2TWC"
 
-def test_heartbeat_readings_are_not_evidence_for_a_car_with_vehicle_reads():   # S4, paid counted
+def test_heartbeat_readings_are_not_evidence_for_a_car_with_vehicle_reads():   # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.SATISFIED, "not_charging"))); s = onTwc(m, v); f = m.providerOrder.provider("FleetAPI"); m.setMaxAmpsToDivideAmongSlaves(0)   # no power to give: no rate
     v.observe("chargingState", "Charging", "FleetAPI"); m.stopCarsCharging(VIN); r.pass_(); assert cmds(f) == ["stopCharging"]
     for _ in range(10): c.t += 61; drive(m, s, amps_actual=12.0); r.pass_()                                                # readings every heartbeat, past RETRY each time
@@ -89,7 +89,7 @@ def test_complete_or_disconnected_car_is_left_alone():
     assert r.pass_() == 0 and m.providerOrder.provider("TeslaBLE").calls == []
     v.observe("chargingState", "Complete", "TeslaBLE"); assert r.pass_() == 0 and m.providerOrder.provider("TeslaBLE").calls == []
 
-def test_stop_falls_to_fleet_after_60s_once():                               # Review Focus 1
+def test_stop_falls_to_fleet_after_60s_once():
     m, r, v, c = setup(ble(O.Outcome(O.UNREACHABLE)), fleet(O.Outcome(O.DONE))); onTwc(m, v); v.observe("chargingState", "Charging", "FleetAPI"); f = m.providerOrder.provider("FleetAPI")
     m.stopCarsCharging(VIN); r.pass_(); assert f.calls == [] and len(m.providerOrder.provider("TeslaBLE").calls) == 1
     c.t += PAID_AFTER[CHARGING] - 1; r.pass_(); assert f.calls == []
@@ -127,7 +127,7 @@ def test_mode_2_start_after_a_ble_stop_goes_through_ble():
     m.stopCarsCharging(VIN); r.pass_(); assert m.desired.state(VIN).lastStopProvider == "TeslaBLE"
     c.t += 61; m.startCarsCharging(VIN); r.pass_(); assert cmds(m.providerOrder.provider("TeslaBLE")) == ["stopCharging", "startCharging"] and m.settings.get("respondToSlaves", 1) == 1
 
-def test_mode_2_start_after_our_stop_needs_no_slave():                      # ledger L50
+def test_mode_2_start_after_our_stop_needs_no_slave():
     m, r, v, c = setup(fleet(O.Outcome(O.DONE))); s = onTwc(m, v); f = m.providerOrder.provider("FleetAPI"); v.observe("chargingState", "Charging", "FleetAPI"); m.settings["chargeStopMode"] = "2"
     m.stopCarsCharging(VIN); r.pass_(); assert m.settings["respondToSlaves"] == 0 and m.desired.state(VIN).lastStopProvider == "Gen2TWC"
     m.slaveTWCs.pop(s.TWCID); m.slaveTWCRoundRobin.remove(s); assert m.getSlaveTWCs() == []     # aged out about 26 s after the stop
@@ -194,7 +194,7 @@ def test_a_stop_that_keeps_failing_is_bounded():                            # pa
         if i % 5 == 0: v.observe("chargingState", "Charging", "TeslaMateVehicle")                                 # a report now and then
     assert len(cmds(f)) <= 4 and not any(x[0] == "wake" for x in f.calls)                                          # a stop never wakes
 
-def test_an_app_start_after_our_stop_is_stopped_again_once_per_newer_reading():   # user decision
+def test_an_app_start_after_our_stop_is_stopped_again_once_per_newer_reading():
     m, r, v, c = setup(ble(O.Outcome(O.DONE))); onTwc(m, v); b = m.providerOrder.provider("TeslaBLE"); v.observe("chargingState", "Charging", "TeslaBLE")
     m.stopCarsCharging(VIN); r.pass_(); c.t += 30; v.observe("chargingState", "Charging", "TeslaMateVehicle")
     assert r.pass_() == 0                                                    # inside RETRY: a lagging report, not resent
@@ -202,7 +202,7 @@ def test_an_app_start_after_our_stop_is_stopped_again_once_per_newer_reading(): 
     for _ in range(5): c.t += 61; m.stopCarsCharging(VIN); r.pass_()
     assert len(cmds(b)) == 2                                                 # no newer reading: our stamp holds
 
-def test_zero_offer_holds_a_pending_start_and_sends_no_wake():             # Review Focus 3, paid counted
+def test_zero_offer_holds_a_pending_start_and_sends_no_wake():             # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.DONE))); s = onTwc(m, v); f = m.providerOrder.provider("FleetAPI"); v.observe("chargingState", "Stopped", "FleetAPI")
     m.startCarsCharging(VIN); m.setMaxAmpsToDivideAmongSlaves(0); drive(m, s, amps_actual=0.0)
     assert m.desired.get(VIN, CHARGING).value is True                                                             # it waits for room
@@ -212,10 +212,10 @@ def test_zero_offer_holds_a_pending_start_and_sends_no_wake():             # Rev
 def test_an_offer_starts_the_car_from_the_heartbeat():
     m, r, v, c = setup(ble(O.Outcome(O.DONE))); s = onTwc(m, v); v.observe("chargingState", "Stopped", "TeslaBLE")
     m.setMaxAmpsToDivideAmongSlaves(32); drive(m, s, amps_actual=0.0, amps_max=32); drive(m, s, amps_actual=0.0, amps_max=32)   # the TWC echoes its offer
-    assert m.desired.get(VIN, CHARGING).value is True and r.pass_() == 2                # and mode 1's once-per-session lift, as main's raise
-    assert cmds(m.providerOrder.provider("TeslaBLE")) == ["setAmps", "startCharging"]   # the rate before the start (Task 4b)
+    assert m.desired.get(VIN, CHARGING).value is True and r.pass_() == 2                # and mode 1's once-per-session lift
+    assert cmds(m.providerOrder.provider("TeslaBLE")) == ["setAmps", "startCharging"]   # the rate before the start
 
-def test_twc_current_alone_never_restops_a_car_with_vehicle_reads():        # Review Focus 4
+def test_twc_current_alone_never_restops_a_car_with_vehicle_reads():
     m, r, v, c = setup(ble(O.Outcome(O.DONE))); onTwc(m, v); b = m.providerOrder.provider("TeslaBLE"); v.observe("chargingState", "Charging", "TeslaBLE")
     m.stopCarsCharging(VIN); r.pass_()
     c.t += 30; v.observe("actualCurrent", 10.0, "Gen2TWC"); assert r.pass_() == 0 and len(b.calls) == 1
@@ -233,7 +233,7 @@ def test_cancel_withdraws_a_queued_stop():
     m.stopCarsCharging(VIN); r.pass_(); assert [a.capability for a in entries(r.cloud)] == [C.STOP_CHARGING]
     assert m.cancelStopCarsCharging(VIN) == 1 and entries(r.cloud) == []
 
-def test_fleet_only_car_with_a_pending_schedule_gets_no_start_or_wake(requests_mock):   # pre-flight H3, paid counted
+def test_fleet_only_car_with_a_pending_schedule_gets_no_start_or_wake(requests_mock):   # paid counted
     m, r, v, c, api = fleetOnTwc(requests_mock)
     v.observe("scheduledChargingPending", True, "FleetAPI"); m.startCarsCharging(VIN)
     for _ in range(5): m.startCarsCharging(VIN); r.pass_()
@@ -266,7 +266,7 @@ def fleetOnTwc(requests_mock, inline_=True, state="online", listed=True, read=Tr
     requests_mock.post(re.compile(r".*/wake_up"), json={"response": {"state": "online"}})
     return m, r, v, c, api
 
-def test_fleet_start_sends_the_limit_first(requests_mock, monkeypatch):     # Task 11 M2 closed, paid counted
+def test_fleet_start_sends_the_limit_first(requests_mock, monkeypatch):     # paid counted
     import TWCManager.Vehicle.Reconcile.Reconciler as rec
     monkeypatch.setattr(rec, "LIMIT_THEN_START_GAP", 0.0)
     m, r, v, c, api = fleetOnTwc(requests_mock); m.settings["chargeStopMode"] = "1"
@@ -289,7 +289,7 @@ def test_fleet_wake_comes_after_a_free_online_check(requests_mock, monkeypatch):
     for _ in range(5): m.startCarsCharging(VIN); r.pass_()
     assert len(calls(requests_mock, "wake_up")) == 1 and calls(requests_mock, "vehicle_data") == []     # held between wakes; no paid read of a sleeping car
 
-def test_a_fleet_only_car_is_stopped_once_the_list_loads(requests_mock):    # C1: no legacy loader left
+def test_a_fleet_only_car_is_stopped_once_the_list_loads(requests_mock):
     from tests.unit.teslatokens import FLEET_NA_URL
     m, r, v, c, api = fleetOnTwc(requests_mock, listed=False)
     requests_mock.get(FLEET_NA_URL, json={"response": [{"id": 1, "vin": VIN, "display_name": "Car"}], "count": 1})
@@ -299,9 +299,9 @@ def test_a_fleet_only_car_is_stopped_once_the_list_loads(requests_mock):    # C1
     api.loadList(); r.pass_()
     assert len(calls(requests_mock, "charge_stop")) == 1 and calls(requests_mock, "wake_up") == []
 
-# Fix round 1
+# Who is started or stopped, and when
 
-def test_an_asleep_fleet_car_with_an_unknown_limit_is_woken_then_limited_then_started(requests_mock, monkeypatch):   # C1, paid counted
+def test_an_asleep_fleet_car_with_an_unknown_limit_is_woken_then_limited_then_started(requests_mock, monkeypatch):   # paid counted
     import TWCManager.Vehicle.Reconcile.Reconciler as rec
     import TWCManager.Vehicle.TeslaAPI as teslaapi
     monkeypatch.setattr(rec, "LIMIT_THEN_START_GAP", 0.0); monkeypatch.setattr(teslaapi.time, "sleep", lambda s: None)
@@ -316,7 +316,7 @@ def test_an_asleep_fleet_car_with_an_unknown_limit_is_woken_then_limited_then_st
     assert posts == ["wake_up", "set_charge_limit", "charge_start"]
     assert requests_mock.request_history[0].url == FLEET_CAR and len(calls(requests_mock, "vehicle_data")) <= 1   # the free check first
 
-def test_a_limit_that_stays_unreadable_stops_holding_the_start():          # C1 backstop
+def test_a_limit_that_stays_unreadable_stops_holding_the_start():
     m, r, v, c = setup(fleet(O.Outcome(O.DONE))); onTwc(m, v); f = m.providerOrder.provider("FleetAPI"); v.observe("chargingState", "Stopped", "FleetAPI")
     m.desired.set(VIN, CHARGE_LIMIT, 50, "policy"); m.startCarsCharging(VIN)                                        # no read source: the limit is never known
     for _ in range(12): c.t += 60; r.pass_()
@@ -333,7 +333,7 @@ def fanOutCars(m):
 def wanted(m, value):
     return sorted(k for k in m.desired.keys() if not k.startswith("anon:") and (m.desired.get(k, CHARGING) or Mock(value=None)).value is value)
 
-def test_an_anonymous_point_fans_out_as_main_did():                         # I1
+def test_an_anonymous_point_fans_out_to_every_car_at_home():
     m, r, v, c = setup(fleet(O.Outcome(O.DONE))); anon, fanned = fanOutCars(m)
     m.stopCarsCharging(anon.key); assert wanted(m, False) == fanned                                                # mode 1 stop: at-home API cars and BLE VINs, other points included
     assert m.cancelStopCarsCharging(anon.key) == 3 and wanted(m, False) == []
@@ -346,25 +346,25 @@ def test_an_anonymous_point_fans_out_as_main_did():                         # I1
     m.stopCarsCharging(anon.key); assert wanted(m, False) == []                                                    # mode 3 stop: the bus only
     m.settings["chargeStopMode"] = "1"; m.startCarsCharging(VIN); assert wanted(m, True) == [VIN]                   # a named car stays addressed
 
-def test_mode_2_starts_no_paid_provider():                                  # I2, paid counted
+def test_mode_2_starts_no_paid_provider():                                  # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.DONE))); onTwc(m, v); f = m.providerOrder.provider("FleetAPI"); v.observe("chargingState", "Stopped", "FleetAPI")
     m.settings["chargeStopMode"] = "2"; m.startCarsCharging(VIN)
     for _ in range(5): c.t += 61; r.pass_()
     assert f.calls == []
-    m.settings["chargeStopMode"] = "3"; c.t += 61; r.pass_(); assert cmds(f) == ["startCharging"]                  # mode 3: as main
+    m.settings["chargeStopMode"] = "3"; c.t += 61; r.pass_(); assert cmds(f) == ["startCharging"]                  # mode 3: a paid start
 
-def test_a_car_below_min_charge_level_is_not_stopped():                     # I3, paid counted
+def test_a_car_below_min_charge_level_is_not_stopped():                     # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.DONE))); onTwc(m, v); f = m.providerOrder.provider("FleetAPI")
     m.config["config"]["minChargeLevel"] = 50; v.observe("batteryLevel", 20, "FleetAPI"); v.observe("chargingState", "Charging", "FleetAPI")
     m.stopCarsCharging(VIN); r.pass_(); assert f.calls == []
     v.observe("batteryLevel", 60, "FleetAPI"); c.t += 61; r.pass_(); assert cmds(f) == ["stopCharging"]
 
-def test_a_car_at_its_limit_is_not_started():                               # #591, paid counted
+def test_a_car_at_its_limit_is_not_started():                               # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.DONE))); onTwc(m, v); f = m.providerOrder.provider("FleetAPI")
     v.observe("batteryLevel", 80, "FleetAPI"); v.observe("chargeLimit", 80, "FleetAPI"); v.observe("chargingState", "Stopped", "FleetAPI")
     m.startCarsCharging(VIN); r.pass_(); assert f.calls == []
 
-def test_offer_flaps_do_not_multiply_paid_starts():                         # I4 + N3, paid counted
+def test_offer_flaps_do_not_multiply_paid_starts():                         # paid counted
     m, r, v, c = setup(fleet(O.Outcome(O.SATISFIED, "requested"))); onTwc(m, v); f = m.providerOrder.provider("FleetAPI"); v.observe("chargingState", "Stopped", "FleetAPI")
     m.setMaxAmpsToDivideAmongSlaves(0)                                                                             # no room
     for _ in range(30): m.startCarsCharging(VIN); r.pass_(); c.t += 11; r.pass_(); c.t += 11
@@ -372,13 +372,13 @@ def test_offer_flaps_do_not_multiply_paid_starts():                         # I4
     m.setMaxAmpsToDivideAmongSlaves(32); c.t += 61; m.startCarsCharging(VIN); r.pass_(); assert len(cmds(f)) == 1  # room: sent once
     c.t += 61; m.startCarsCharging(VIN); r.pass_(); assert len(cmds(f)) == 1                                        # still wanted: settled, no repeat
 
-def test_a_rejected_twc_vin_falls_back_to_the_anonymous_session():          # review M3
+def test_a_rejected_twc_vin_falls_back_to_the_anonymous_session():
     m, r, v, c = setup(ble(O.Outcome(O.DONE))); s = slave(m); s.reportedState = 0x01; anon = m.vehicleRegistry.beginPlugSession("8244")
     s.currentVIN = "5YJ3E1EA1KF000009"; m.vehicleRegistry._pending["8244"] = {"candidate": None, "attempts": 3, "rejected": True}
     assert s.vehicleKey == anon.key
     m.vehicleRegistry._pending.pop("8244"); m.vehicleRegistry.getOrCreate("5YJ3E1EA1KF000009", "TWC"); assert s.vehicleKey == "5YJ3E1EA1KF000009"
 
-def test_load_list_logs_why_no_token_is_usable_once_per_reason(caplog):    # review M2
+def test_load_list_logs_why_no_token_is_usable_once_per_reason(caplog):
     import logging
     api = new_api(); caplog.set_level(logging.DEBUG)
     api.loadList(); api.loadList()
@@ -386,9 +386,9 @@ def test_load_list_logs_why_no_token_is_usable_once_per_reason(caplog):    # rev
     said = [rec.getMessage() for rec in caplog.records if "No usable Tesla API token" in rec.getMessage()]
     assert len(said) == 2 and "no Tesla API token yet" in said[0] and "token type unknown" in said[1]
 
-# Fix round 2
+# An asleep car is not woken without cause
 
-def test_mode_2_limit_buys_no_wake_for_a_start_the_cloud_cannot_send(requests_mock, monkeypatch):   # N1, paid counted
+def test_mode_2_limit_buys_no_wake_for_a_start_the_cloud_cannot_send(requests_mock, monkeypatch):   # paid counted
     import TWCManager.Vehicle.TeslaAPI as teslaapi
     monkeypatch.setattr(teslaapi.time, "sleep", lambda s: None)
     m, r, v, c, api = fleetOnTwc(requests_mock, state="asleep"); car = v.attachment("TeslaAPI"); m.settings["chargeStopMode"] = "2"
@@ -398,7 +398,7 @@ def test_mode_2_limit_buys_no_wake_for_a_start_the_cloud_cannot_send(requests_mo
     for _ in range(5): r.pass_()
     assert calls(requests_mock, "wake_up") == [] and [q for q in requests_mock.request_history if q.method == "POST"] == []
 
-def test_the_fan_out_stop_sends_nothing_to_an_asleep_car(requests_mock):  # N2, paid counted
+def test_the_fan_out_stop_sends_nothing_to_an_asleep_car(requests_mock):  # paid counted
     VIN2 = "5YJ3E1EA1KF000002"
     m, r, v, c, api = fleetOnTwc(requests_mock); m.settings["chargeStopMode"] = "1"; anon = m.vehicleRegistry.beginPlugSession("8245")
     api.addVehicle({"id": 2, "vin": VIN2, "display_name": "Other"}); placeAt(m, m.vehicleRegistry.get(VIN2))     # listed, at home, never read
@@ -408,19 +408,18 @@ def test_the_fan_out_stop_sends_nothing_to_an_asleep_car(requests_mock):  # N2, 
     assert calls(requests_mock, "charge_stop") == [] and calls(requests_mock, "wake_up") == []
     assert m.desired.record(VIN2, CHARGING).paidSends == 0                                                        # no paid budget spent
 
-def test_a_stale_charging_reading_on_a_car_now_asleep_sends_no_stop(requests_mock):   # N2, paid counted
+def test_a_stale_charging_reading_on_a_car_now_asleep_sends_no_stop(requests_mock):   # paid counted
     m, r, v, c, api = fleetOnTwc(requests_mock, state="asleep", read=False)
     v.observe("chargingState", "Charging", "FleetAPI", at=time.time() - 3600)                                     # older than any read window
     m.stopCarsCharging(VIN)
     for _ in range(5): r.pass_()
     assert calls(requests_mock, "charge_stop") == [] and calls(requests_mock, "wake_up") == [] and len(calls(requests_mock, VIN)) == 1   # one free check
 
-# Carried from the 12a re-review 2 (extra N1 test)
 
 import pytest
 
 @pytest.mark.parametrize("starter", ["local BLE", "non-local without WAKE"])
-def test_a_start_that_spends_no_cloud_wake_buys_none_for_the_limit(starter):   # N1, paid counted
+def test_a_start_that_spends_no_cloud_wake_buys_none_for_the_limit(starter):   # paid counted
     onlyStart = lambda v, cap: cap == C.START_CHARGING
     if starter == "local BLE":                                                   # pins `not p.local`
         s = ScriptedProvider("TeslaBLE", 2, True, [O.Outcome(O.UNREACHABLE)], readyFor=onlyStart)
@@ -433,7 +432,7 @@ def test_a_start_that_spends_no_cloud_wake_buys_none_for_the_limit(starter):   #
     for _ in range(6): r.pass_(); c.t += 61
     assert not any(x[0] == "wake" for x in f.calls)
 
-# 12b fix round 1: deleted-test audit row 61 (main's unaddressed HA start/stop)
+# Home Assistant broadcasts; a command reaches only its car
 
 def haInstall(m, enabled=True):
     # An HA-only install: two HA cars at home, VIN on a TWC that names it
@@ -448,22 +447,22 @@ def haInstall(m, enabled=True):
     s = slave(m); s.currentVIN = VIN; m.settings["chargeStopMode"] = "1"
     return ha, m.vehicleRegistry.beginPlugSession("8245")
 
-def test_an_anonymous_point_reaches_at_home_connected_home_assistant_cars():   # audit row 61, paid counted
+def test_an_anonymous_point_reaches_at_home_connected_home_assistant_cars():   # paid counted
     m, r, v, c = setup(); ha, anon = haInstall(m); v.observe("chargingState", "Charging", "HomeAssistant")
     m.stopCarsCharging(anon.key)
-    # As main's HA car_api_charge: at home and connected (a TWC reports its VIN); an at-home car on no TWC is skipped
+    # At home and connected (a TWC reports its VIN); an at-home car on no TWC is skipped
     assert m.desired.get(VIN, CHARGING).value is False and m.desired.get("5YJ3E1EA1KF000002", CHARGING) is None
     for _ in range(3): r.pass_(); c.t += 61
     assert ha._post_service.call_args_list == [call("switch", "turn_off", {"entity_id": "switch.c0"})]
 
-def test_disabled_home_assistant_gets_no_broadcast():                      # deleted-test GAP (12b), paid counted
+def test_disabled_home_assistant_gets_no_broadcast():                      # paid counted
     m, r, v, c = setup(); ha, anon = haInstall(m, enabled=False); v.observe("chargingState", "Charging", "HomeAssistant")
     m.stopCarsCharging(anon.key); m.desired.set(VIN, CHARGING, False, "test")
     for _ in range(3): r.pass_(); c.t += 61
     assert ha._post_service.call_count == 0
     assert all(p.name != "HomeAssistant" for cap in (C.SET_AMPS, C.STOP_CHARGING) for p in m.providerOrder.candidates(v, cap))
 
-def test_a_fleet_command_for_one_car_sends_nothing_for_another_listed_car(requests_mock, monkeypatch):   # audit rows 28, 29, 31, 32; paid counted
+def test_a_fleet_command_for_one_car_sends_nothing_for_another_listed_car(requests_mock, monkeypatch):   # paid counted
     import TWCManager.Vehicle.TeslaAPI as teslaapi
     monkeypatch.setattr(teslaapi.time, "sleep", lambda s: None)
     VIN2 = "5YJ3E1EA1KF000002"
@@ -479,7 +478,7 @@ def test_a_fleet_command_for_one_car_sends_nothing_for_another_listed_car(reques
     assert not any(VIN2 in q.url for q in requests_mock.request_history)                          # no command, read or wake for B
     assert (b.firstChargeNeededTime, b.lastChargeNeededTime, b.delayNextWakeAttempt) == held
 
-# The rate before the start (Task 4b): a start goes at the rate it should
+# The rate before the start: a start goes at the rate it should
 # run at, so a solar-tracking car does not overshoot first; a stop never
 # waits behind a rate. Off a TWC, so the car carries its own rate
 

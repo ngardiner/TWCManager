@@ -21,7 +21,7 @@ def test_a_car_read_under_the_sleep_pilot_is_offered_its_share_and_woken(caplog)
     (s,) = m.getSlaveTWCs()
     s.protocolVersion, s.minAmpsTWCSupports, s.voltsPhaseA = 2, 6, 243
     s.heardFrom = True
-    # The slave was made before the box's wiring was set
+    # The slave was made before the install's wiring was set
     s.config, s.configConfig, s.wiringMaxAmps = m.config, m.config["config"], 48
     # The car's BLE read while the TWC held its 6 A sleep pilot: not
     # charging, so its voltage reads near 0 and is priced at the default

@@ -93,7 +93,7 @@ def test_update_settings_reclaims_paired_vins():
     assert commands(reg.get(VIN))
 
 
-def test_update_settings_seeds_keyed_entries_as_unproven_and_paired_as_managed():  # ruling 6 / P9
+def test_update_settings_seeds_keyed_entries_as_unproven_and_paired_as_managed():
     ble, reg, master = make()
     master.settings["Vehicles"] = {
         VIN: {"privKey": "x", "chargeSessions": 4},
@@ -117,7 +117,7 @@ def test_update_settings_seeds_keyed_entries_as_unproven_and_paired_as_managed()
     assert "ble" not in master.settings["Vehicles"][VIN]  # seeding writes nothing
 
 
-def test_update_settings_ignores_hand_edited_entries_without_a_key():  # P9
+def test_update_settings_ignores_hand_edited_entries_without_a_key():
     # scanForVehicles is mocked: only a hand-edited file has no key here.
     ble, reg, master = make()
     master.settings["Vehicles"] = {VIN: {"chargeSessions": 4, "totalkWh": 12}}
@@ -413,7 +413,7 @@ def test_no_pairing_attempt_by_default():
     assert ble.blePairingAttempt(VIN) is None
 
 
-# Fix round 1: seeding scope, expiry, VIN form and case
+# Seeding scope, expiry, VIN form and case
 
 
 def later_boot(master, vins=()):
@@ -517,7 +517,7 @@ def test_pairing_failure_keeps_an_unproven_claim():
     assert reg.get(VIN).claims["TeslaBLE"].status == "unproven"
 
 
-# Task 17: range scan and page labels
+# Range scan and page labels
 
 
 def test_local_name_matches_tesla_control():
@@ -739,7 +739,7 @@ def jobs(master):
     return [entryKey(j) for j in entries(master.reconciler.ble)]
 
 
-def test_requests_share_one_scan_of_every_pending_vin():  # P17
+def test_requests_share_one_scan_of_every_pending_vin():
     ble, reg, master = scanner()
     ble.requestRangeScan(VIN)
     ble.requestRangeScan("5YJ3E1EA1KF000002")
@@ -916,7 +916,7 @@ def test_scan_ignores_bluez_forgetting_the_car():
         assert ble.scanForVehicleInRange(VIN) is True
 
 
-# Task 17 fix round 1
+# Scan outcomes and pending requests
 
 
 class Runaway(BaseException):
@@ -1138,7 +1138,7 @@ def test_mac_fallback_lookup_timeout_is_range_unknown():
 VIN2 = "5YJ3E1EA1KF000002"
 
 
-def test_pairing_that_could_not_start_creates_no_vehicle_record():  # M7
+def test_pairing_that_could_not_start_creates_no_vehicle_record():
     ble, reg, master = make()
     ble.sendPublicKey = Mock(return_value=False)  # key preparation failed
     assert ble.peerWithVehicle(VIN2) is False
@@ -1202,7 +1202,7 @@ def test_a_scan_of_a_car_with_no_record_is_kept_in_memory_only():
     assert master.settings["Vehicles"] == {}
 
 
-def test_failed_device_lookup_is_range_unknown():  # M3
+def test_failed_device_lookup_is_range_unknown():
     ble, reg, master = scanner()
 
     def run(cmd, timeout, use_process_group=True):
@@ -1230,7 +1230,7 @@ def test_pairing_debug_output_alone_is_not_a_sent_request():
     assert ble.bleStatus(VIN)["status"] != "pairing"
 
 
-def test_charge_state_maps_the_cars_own_current_request():  # slim Task 12b
+def test_charge_state_maps_the_cars_own_current_request():
     ble, reg, master = make()
     ble._fetch_state_json = Mock(
         return_value={
@@ -1241,7 +1241,7 @@ def test_charge_state_maps_the_cars_own_current_request():  # slim Task 12b
     assert state["chargeCurrentRequest"] == 16 and state["availableCurrent"] == 32
 
 
-def test_pairing_and_pairing_failed_keys_are_claimed_and_commandable():  # 12b deleted-test PARTIAL (upgrade users)
+def test_pairing_and_pairing_failed_keys_are_claimed_and_commandable():
     from TWCManager.Vehicle.Providers import Capability as C
 
     ble, reg, master = make()

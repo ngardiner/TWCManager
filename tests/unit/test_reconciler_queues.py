@@ -157,7 +157,7 @@ def test_started_lane_runs_on_its_own_thread_and_drain_joins_it():
         r.drain(5); joined(q); joined(r.ble)
     assert drained is True
 
-def test_drain_runs_pending_stops_only():                                  # Review Focus 5
+def test_drain_runs_pending_stops_only():
     gate = threading.Event(); p = ScriptedProvider("FleetAPI", 5, False, [O.Outcome(O.DONE)]); gated(p, gate)
     m, r, reports, done = threaded(p); q = r.cloud; timer = threading.Timer(0.2, gate.set)
     try:
@@ -169,7 +169,7 @@ def test_drain_runs_pending_stops_only():                                  # Rev
     finally:
         gate.set(); joined(q); joined(r.ble); timer.join(5)
 
-def test_drain_is_not_held_past_its_timeout_by_a_hung_attempt():   # Review Focus 5
+def test_drain_is_not_held_past_its_timeout_by_a_hung_attempt():
     release = threading.Event(); started = threading.Event()
     p = ScriptedProvider("FleetAPI", 5, False, [O.Outcome(O.DONE)])
     def slowStop(vin): started.set(); release.wait(10); return O.Outcome(O.DONE)
@@ -198,7 +198,7 @@ def test_drain_on_a_started_lane_lets_its_thread_run_the_pending_stop():
     finally:
         gate.set(); joined(q); joined(r.ble); timer.join(5)
 
-def test_drain_delivers_a_cloud_stop_and_drops_a_ble_limit():       # Review Focus 5, both workers
+def test_drain_delivers_a_cloud_stop_and_drops_a_ble_limit():       # both workers
     gate = threading.Event(); timer = threading.Timer(0.2, gate.set)
     b = ScriptedProvider("TeslaBLE", 2, True, [O.Outcome(O.DONE)]); f = ScriptedProvider("FleetAPI", 5, False, [O.Outcome(O.DONE)]); gated(b, gate); gated(f, gate)
     m, r, reports, done = threaded(b, f)
@@ -250,10 +250,10 @@ def test_a_raising_report_is_logged_by_type_name(caplog):
         assert submit(r, attempt()) is True
     warnings = [x.getMessage() for x in caplog.records if x.levelno >= logging.WARNING]
     assert any("ValueError" in w for w in warnings)
-    assert "secret-token" not in caplog.text                                   # at every level, the DEBUG traceback too (audit R9)
+    assert "secret-token" not in caplog.text                                   # at every level, the DEBUG traceback too
 
 @pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")   # the SystemExit is the point
-def test_a_worker_that_dies_logs_no_exception_text_at_any_level(caplog):     # audit R9
+def test_a_worker_that_dies_logs_no_exception_text_at_any_level(caplog):
     p = ScriptedProvider("FleetAPI", 5, False, [O.Outcome(O.DONE)]); m, r, reports = setup(p, inline_=False); q = r.cloud
     def exit_now(vin): raise SystemExit("secret-token")
     p.stopCharging = exit_now
@@ -298,7 +298,7 @@ def test_local_providers_run_inline_even_when_workers_are_threaded():
     assert r.cloud._thread is None
 
 
-def test_a_raising_after_write_keeps_the_sent_command_done():          # I1: a sent paid command never comes back retryable
+def test_a_raising_after_write_keeps_the_sent_command_done():          # a sent paid command never comes back retryable
     p = ScriptedProvider("FleetAPI", 5, False, [O.Outcome(O.DONE)]); m, r, reports = setup(p)
     def boom(*a): raise RuntimeError("secret-token")
     m.vehicleRegistry.get(VIN).noteWrite = boom
@@ -306,13 +306,13 @@ def test_a_raising_after_write_keeps_the_sent_command_done():          # I1: a s
     assert p.calls == [("setChargeLimit", VIN, 80)]                                       # sent once, nothing resent
     p.cost = boom; submit(r, attempt(C.SET_AMPS, 7, "FleetAPI", AMPS)); assert reports[-1] == ("FleetAPI", O.DONE, "")   # amps: no rules read the cost first
 
-def test_a_raising_after_write_hook_keeps_the_sent_command_done(monkeypatch):   # I1, the hook path
+def test_a_raising_after_write_hook_keeps_the_sent_command_done(monkeypatch):   # the hook path
     def afterWrite(vehicle, attempt, outcome): raise ValueError("secret-token")
     p = ScriptedProvider("FleetAPI", 5, False, [O.Outcome(O.DONE)]); m, r, reports = setup(p); r.afterWrite = afterWrite
     submit(r, attempt(provider="FleetAPI")); assert reports == [("FleetAPI", O.DONE, "")] and len(p.calls) == 1
     assert m.vehicleRegistry.get(VIN).lastWrite("chargeLimit").value == 80
 
-def test_a_failed_billed_wake_never_sends_the_billed_command():        # I2
+def test_a_failed_billed_wake_never_sends_the_billed_command():
     for wakeResult in (O.Outcome(O.ERROR, "500"), True):
         f = ScriptedProvider("FleetAPI", 5, False, [O.Outcome(O.DONE)]); f.wake = lambda vin, r=wakeResult: (f.calls.append(("wake", vin, None)), r)[1]
         m, r, reports = setup(f)
@@ -323,24 +323,24 @@ def test_a_failed_billed_wake_never_sends_the_billed_command():        # I2
     b = ScriptedProvider("TeslaBLE", 2, True, [O.Outcome(O.ERROR, "timeout"), O.Outcome(O.DONE)]); m, r, reports = setup(b)
     submit(r, attempt(wake=True)); assert [c[0] for c in b.calls] == ["wake", "setChargeLimit"] and kinds(reports) == [O.DONE]   # local: still sent
 
-def test_a_failed_wake_is_tagged():                                         # pre-flight M8
+def test_a_failed_wake_is_tagged():
     f = ScriptedProvider("FleetAPI", 5, False, [O.Outcome(O.UNREACHABLE, "asleep"), O.Outcome(O.DONE)]); m, r, reports = setup(f)
     submit(r, attempt(provider="FleetAPI", wake=True)); assert reports[-1][1:] == (O.UNREACHABLE, "wake asleep")
     f.outcomes = [O.Outcome(O.REFUSED, "wake held")]; submit(r, attempt(provider="FleetAPI", wake=True))
     assert reports[-1][1:] == (O.REFUSED, "wake held") and [c[0] for c in f.calls] == ["wake", "wake"]   # already tagged: not doubled
 
-def test_a_wake_that_sent_no_request_keeps_its_not_sent_detail():      # Task 9 carry (a)
+def test_a_wake_that_sent_no_request_keeps_its_not_sent_detail():
     for out in (O.Outcome(O.UNREACHABLE, "backoff"), O.Outcome(O.REFUSED, "no command token"), O.Outcome(O.UNREACHABLE, "online check failed")):
         f = ScriptedProvider("FleetAPI", 5, False, [out, O.Outcome(O.DONE)]); m, r, reports = setup(f)
         submit(r, attempt(provider="FleetAPI", wake=True))
         assert reports[-1][1:] == (out.kind, out.detail) and O.isNotSent(O.Outcome(*reports[-1][1:])) and [c[0] for c in f.calls] == ["wake"]
 
-def test_an_inline_lane_is_busy_while_it_runs():                        # M3
+def test_an_inline_lane_is_busy_while_it_runs():
     p = ScriptedProvider("TeslaBLE", 2, True, [O.Outcome(O.DONE)]); m, r, reports = setup(p); q = r.ble; seen = []
     p.setChargeLimit = lambda vin, limit: (seen.append(q._busy), O.Outcome(O.DONE))[1]
     submit(r, attempt()); assert seen == [True] and q._busy is False
 
-def test_an_attempt_whose_desire_changed_is_cancelled_before_any_read():   # pre-flight M7
+def test_an_attempt_whose_desire_changed_is_cancelled_before_any_read():
     gate = threading.Event(); f = ScriptedProvider("FleetAPI", 5, False, [O.Outcome(O.DONE)]); gated(f, gate)
     m, r, reports, done = threaded(f); q = r.cloud
     src = f.reads("Stopped", field="chargingState")
@@ -348,14 +348,14 @@ def test_an_attempt_whose_desire_changed_is_cancelled_before_any_read():   # pre
     try:
         submit(r, one_shot(C.WAKE, "FleetAPI")); assert wait_for(lambda: q._busy)
         submit(r, attempt(C.START_CHARGING, True, "FleetAPI", CHARGING, maxAge=0))
-        m.desired.clear(VIN, CHARGING); gate.set()                         # the brief's clearIf is Task 7's; clear is today's
+        m.desired.clear(VIN, CHARGING); gate.set()
         assert wait_for(lambda: len(reports) == 2) and reports[-1][1] == O.Outcome(O.ERROR, "cancelled") and f.calls == [] and src.fetched == 0
         m.desired.set(VIN, CHARGING, True, "test"); submit(r, attempt(C.START_CHARGING, True, "FleetAPI", CHARGING, maxAge=0))
         assert wait_for(lambda: len(reports) == 3) and reports[-1][1].kind == O.DONE and f.calls == [("startCharging", VIN, None)] and src.fetched == 1
     finally:
         gate.set(); r.drain(5); joined(q); joined(r.ble)
 
-def test_base_exception_in_a_run_still_reports_and_clears_busy():            # ledger Task 3 M6
+def test_base_exception_in_a_run_still_reports_and_clears_busy():
     p = ScriptedProvider("TeslaBLE", 2, True, [O.Outcome(O.DONE)]); m, r, reports = setup(p); q = r.ble
     def exit_now(vin, limit): raise SystemExit("secret-token")
     p.setChargeLimit = exit_now
@@ -364,10 +364,10 @@ def test_base_exception_in_a_run_still_reports_and_clears_busy():            # l
     assert reports[-1] == ("TeslaBLE", O.ERROR, "SystemExit") and not q._busy
 
 
-# Fix round 1
+# A worker that exits or dies
 
 @pytest.mark.parametrize("putFirst", [True, False])
-def test_a_stop_put_as_the_worker_exits_is_dropped_and_reported_once(putFirst):   # review I1
+def test_a_stop_put_as_the_worker_exits_is_dropped_and_reported_once(putFirst):
     p = ScriptedProvider("FleetAPI", 5, False, [O.Outcome(O.DONE)]); m, r, reports = setup(p, inline_=False); q = r.cloud
     real = q._next; gap = threading.Event(); hold = threading.Event()
     def slow():
@@ -386,7 +386,7 @@ def test_a_stop_put_as_the_worker_exits_is_dropped_and_reported_once(putFirst): 
         hold.set(); joined(q)
 
 @pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")   # the SystemExit is the point
-def test_a_dead_worker_rejects_new_entries_and_its_drain_does_not_wait():   # review M2
+def test_a_dead_worker_rejects_new_entries_and_its_drain_does_not_wait():
     p = ScriptedProvider("FleetAPI", 5, False, [O.Outcome(O.DONE)]); m, r, reports = setup(p, inline_=False); q = r.cloud
     def exit_now(vin): raise SystemExit("bye")
     p.stopCharging = exit_now; q.start()
@@ -396,7 +396,7 @@ def test_a_dead_worker_rejects_new_entries_and_its_drain_does_not_wait():   # re
     t0 = time.monotonic(); assert q.waitDrained(time.monotonic() + 2) is True and time.monotonic() - t0 < 0.5
 
 
-# Task 10: the reconciler owns the queues
+# The reconciler owns the queues
 
 def test_the_store_and_the_registry_each_call_one_callable_outside_their_locks():
     m, r = reconciler(); woke = []; r.nudge = lambda *a: woke.append(a)
@@ -419,7 +419,7 @@ def test_report_turns_a_raw_base_exception_into_an_error():
     r.report(a, SystemExit("x")); assert m.desired.record(VIN, CHARGE_LIMIT).lastOutcome == O.Outcome(O.ERROR, "SystemExit")
 
 
-# Slim Task 12b: moved from test_own_write_stamps.py and test_vehicle_command_queue.py
+# Own-write stamps, and the queue on its own
 
 @pytest.mark.parametrize("name, local, tier", [("TeslaBLE", True, None), ("FleetAPI", False, C.FLEET_COMMAND), ("HomeAssistant", False, C.HA_BILLED)])
 def test_a_rate_is_stamped_as_the_provider_s_own_write_only_on_success(name, local, tier):
@@ -453,7 +453,7 @@ def test_a_drain_of_an_idle_queue_returns_at_once():
     q.start(); t0 = time.monotonic(); q.close()
     assert q.waitDrained(time.monotonic() + 5) is True and time.monotonic() - t0 < 0.5
 
-def test_a_stop_submitted_during_a_live_drain_is_still_sent():             # deleted-test audit row 56
+def test_a_stop_submitted_during_a_live_drain_is_still_sent():
     gate = threading.Event(); p = ScriptedProvider("FleetAPI", 5, False, [O.Outcome(O.DONE)]); gated(p, gate)
     m, r, reports, done = threaded(p); q = r.cloud; result = []
     try:

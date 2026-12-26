@@ -53,7 +53,7 @@ def test_ble_read_fills_fields_and_api_untouched():
         61,
         "TeslaBLE",
     )
-    assert reg.get(VIN).latest("phases") is None  # P14: None dropped
+    assert reg.get(VIN).latest("phases") is None  # None dropped
     api.update_vehicle_data.assert_not_called()
     ble.wakeVehicle.assert_not_called()
 
@@ -67,7 +67,7 @@ def test_api_source_checks_free_online_state_before_paid_vehicle_data():
     ble.wakeVehicle.assert_not_called()
 
 
-def test_status_deferral_counts_as_success_without_fetch():  # P13
+def test_status_deferral_counts_as_success_without_fetch():
     api, ble, reg = setup(None)
     api.update_vehicle_data = Mock(return_value=True)  # deferral path: no observe
     reg.get(VIN).observe("batteryLevel", 40, "OwnerAPI", at=0.0)
@@ -93,7 +93,7 @@ def test_a_zero_age_location_read_forces_a_fresh_ble_read():
     ble.get_location_state.assert_called_once()
 
 
-def test_ble_failure_falls_to_api_without_waking():  # A6
+def test_ble_failure_falls_to_api_without_waking():
     api, ble, reg = setup(None)
     reg.get(VIN).read("batteryLevel", maxAge=READ_MAX_AGE)
     assert reg.get(VIN).value("batteryLevel", 10000) == 50
@@ -216,7 +216,7 @@ def test_read_stamped_like_the_previous_one_still_counts_as_fetched():
     ble.get_charge_state.assert_called_once()
 
 
-def test_a_status_deferral_ends_the_read_walk_before_home_assistant():  # 13b M1
+def test_a_status_deferral_ends_the_read_walk_before_home_assistant():
     # Owner and HA both ready: the deferred car reports its stored values
     # with no request, and HA (billed, after the cloud API) is never read
     from TWCManager.Vehicle.Providers.HomeAssistantProvider import (

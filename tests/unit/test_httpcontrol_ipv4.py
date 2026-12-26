@@ -1,4 +1,4 @@
-"""HTTPControl falls back to IPv4 on a host with IPv6 disabled (#721)."""
+"""HTTPControl falls back to IPv4 on a host with IPv6 disabled."""
 
 import errno
 from unittest.mock import Mock, patch

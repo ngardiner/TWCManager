@@ -19,7 +19,7 @@ def test_vin_format():
     assert not isWellFormedVIN("5YJ3E1EA1KF00000I")  # I
     assert not isWellFormedVIN("5YJ3E1EA1KF0000011")  # 18 chars
     assert not isWellFormedVIN("")
-    assert not isWellFormedVIN("0" * 17)  # legacy placeholder (M9)
+    assert not isWellFormedVIN("0" * 17)  # legacy placeholder
 
 
 def test_identity_default_has_no_claims():
@@ -150,7 +150,7 @@ class FeedReg:
         return self.clock() if self.live else None
 
 
-def test_live_feed_vouches_for_an_equal_value_another_source_observed():  # P8/3
+def test_live_feed_vouches_for_an_equal_value_another_source_observed():
     # TeslaMate publishes on change: once the API or BLE re-observes the value
     # the feed last reported, only the feed's own record can vouch for it.
     c = Clock()
@@ -165,7 +165,7 @@ def test_live_feed_vouches_for_an_equal_value_another_source_observed():  # P8/3
     assert v.age("chargeLimit") == 4100.0
 
 
-def test_live_feed_vouches_for_a_different_value_another_source_observed():  # C1
+def test_live_feed_vouches_for_a_different_value_another_source_observed():
     # A healthy feed vouches for a field it has reported, whatever value a
     # polled source saw since: it would have reported a change.
     c = Clock()
@@ -188,7 +188,7 @@ def test_feed_vouches_only_for_fields_it_reported():
     assert v.age("lat") == 4100.0
 
 
-def test_feed_outage_costs_one_cloud_read_not_one_per_window():  # C1 probe
+def test_feed_outage_costs_one_cloud_read_not_one_per_window():
     from TWCManager.Vehicle.Providers import Capability as C
     from TWCManager.Vehicle.Providers.Provider import Provider
     from TWCManager.Vehicle.Registry.VehicleRegistry import VehicleRegistry

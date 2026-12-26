@@ -161,7 +161,7 @@ def test_idle_minimum_does_not_starve_a_charging_twc():
 
 
 def test_start_request_follows_the_range_override():
-    # Concern rulings, item 3: a TWC offering its override minimum (8 A,
+    # A TWC offering its override minimum (8 A,
     # below minAmpsPerTWC 12) still asks a paused car to start
     m, iface = real(minAmps=12, ranges={"8244": {"minAmps": 8}})
     s = idleSlave(m)

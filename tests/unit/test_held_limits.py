@@ -15,7 +15,7 @@ VIN3 = "5YJ3E1EA1KF000003"
 VIN4 = "5YJ3E1EA1KF000004"
 
 
-def test_legacy_charge_limits_migrate():  # Review Focus 3
+def test_legacy_charge_limits_migrate():
     m, s = make()
     m.settings["chargeLimits"] = {
         VIN: (80, -1),
@@ -235,7 +235,7 @@ def test_migration_swaps_under_the_lock():
 # Keys and the interim wrappers
 
 
-def test_resolving_replaces_a_malformed_vin_entry():  # slim Task 11 re-review nit
+def test_resolving_replaces_a_malformed_vin_entry():
     m, s = make()
     m.settings["chargeLimits"] = {"777": [90, 60]}
     m.heldLimits.load()
@@ -323,7 +323,7 @@ def test_case_collision_warns_naming_both_keys(caplog):
     assert VIN.lower() in warned[0] and VIN in warned[0].replace(VIN.lower(), "")
 
 
-# Fix round 1
+# Number handling, refusals and late listings
 
 
 def test_integral_floats_round_trip_as_ints():
@@ -415,7 +415,7 @@ def test_set_refuses_a_non_vin_and_maps_zero_to_no_entry(caplog):
     assert m.heldLimits.get(VIN) is None
 
 
-# One-pass migration (Phase 3.5 Task 1): characterization
+# One-pass migration: characterization
 
 
 def test_waiting_is_false_before_load():
@@ -474,7 +474,7 @@ def test_a_resolve_saves_once_and_logs_no_migrated_line(caplog):
     assert m.heldLimits.get(VIN) == HeldLimit(80, 60)
 
 
-def test_a_non_dict_charge_limits_never_waits():  # pre-flight F9
+def test_a_non_dict_charge_limits_never_waits():
     m, s = make()
     m.settings["chargeLimits"] = [["11", 80]]
     m.heldLimits.load()

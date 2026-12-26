@@ -22,7 +22,7 @@ def _loop_source():
 
 
 class TestPIDFile:
-    """The PID file falls back to /tmp when settingsPath isn't writable (#623)."""
+    """The PID file falls back to /tmp when settingsPath isn't writable."""
 
     @pytest.mark.parametrize(
         "settings_writable, fallback_writable, written",
@@ -57,7 +57,7 @@ class TestPIDFile:
 
 
 class TestTokenRefreshTask:
-    """Tesla tokens refresh on the background thread, never the serial loop (#690)."""
+    """Tesla tokens refresh on the background thread, never the serial loop."""
 
     def _run(self, carapi):
         master = Mock()
@@ -80,7 +80,7 @@ class TestTokenRefreshTask:
             {"cmd": "refreshTokens"}, delay=300
         )
 
-    def test_a_raising_refresh_still_requeues(self):  # F10
+    def test_a_raising_refresh_still_requeues(self):
         carapi = Mock()
         carapi.refreshTokenIfNeeded.side_effect = RuntimeError("boom")
         master = self._run(carapi)

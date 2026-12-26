@@ -12,7 +12,7 @@ def withBLE(m):
     return m
 
 
-def test_detail_renders_without_history_and_shows_ble_panel():  # Review Focus 5
+def test_detail_renders_without_history_and_shows_ble_panel():
     m = withBLE(master())
     m.settings["Vehicles"] = {}
     html = render(m)
@@ -62,7 +62,7 @@ def test_page_carries_fingerprint_and_starts_live():
     assert "TestCar" not in html
 
 
-def test_unknown_vin_page_does_not_poll():  # Review Focus 2
+def test_unknown_vin_page_does_not_poll():
     m = withBLE(master())
     html = render(m, vin="5YJ3E1EA1KF000009")
     assert "Live.start" not in html and "Vehicle VIN" in html
@@ -117,7 +117,7 @@ def added(m, vin=TYPO):
     return m.vehicleRegistry.get(vin)
 
 
-def test_forget_an_added_vin_removes_vehicle_record_and_key():  # I1
+def test_forget_an_added_vin_removes_vehicle_record_and_key():
     from TWCManager.Control.HTTPControl import canForgetVehicle, forgetVehicle
 
     m = master()
@@ -130,7 +130,7 @@ def test_forget_an_added_vin_removes_vehicle_record_and_key():  # I1
     assert "Forget" not in html
 
 
-def test_forget_button_only_for_an_unattached_user_asserted_vehicle():  # I1
+def test_forget_button_only_for_an_unattached_user_asserted_vehicle():
     m = master()
     v = added(m)
     from TWCManager.Control.HTTPControl import canForgetVehicle
@@ -143,12 +143,12 @@ def test_forget_button_only_for_an_unattached_user_asserted_vehicle():  # I1
     assert 'action="/vehicle/forget"' not in render(m, vin=TYPO)
 
 
-def test_forget_refuses_listed_paired_and_unknown_vehicles():  # I1
+def test_forget_refuses_listed_paired_and_unknown_vehicles():
     from TWCManager.Control.HTTPControl import canForgetVehicle, forgetVehicle
 
     m = master()
     m.queue_background_task = Mock()
-    # Not user-asserted (seen by a TWC): Phase 6.
+    # Not user-asserted (seen by a TWC).
     assert not canForgetVehicle(m, VIN)
     assert forgetVehicle(m, VIN) == "/vehicleDetail/" + VIN
     assert m.vehicleRegistry.get(VIN) is not None and VIN in m.settings["Vehicles"]
@@ -174,7 +174,7 @@ def test_forget_refuses_listed_paired_and_unknown_vehicles():  # I1
         {"chargeSessions": 0, "totalkWh": 0, "name": "Mine"},  # not Add-by-VIN's
     ],
 )
-def test_forget_keeps_a_record_it_did_not_make(record):  # I1
+def test_forget_keeps_a_record_it_did_not_make(record):
     from TWCManager.Control.HTTPControl import forgetVehicle
 
     m = master()
@@ -187,7 +187,7 @@ def test_forget_keeps_a_record_it_did_not_make(record):  # I1
     assert m.settings["Vehicles"][TYPO] == {**record, "privKey": "k"}
 
 
-def test_forget_refuses_a_car_listed_after_the_check(monkeypatch):  # F7
+def test_forget_refuses_a_car_listed_after_the_check(monkeypatch):
     from TWCManager.Control import HTTPControl
     from tests.unit.teslatokens import new_api
 

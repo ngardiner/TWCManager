@@ -1,5 +1,5 @@
 """
-A 401 on a vehicle command (#689), for the cases the provider outcome tests
+A 401 on a vehicle command, for the cases the provider outcome tests
 don't cover. test_provider_outcomes_cloud covers an expired token being
 refreshed and the command sent once more, a dead token being retired, and a
 403 refusing the command scope without pausing reads.

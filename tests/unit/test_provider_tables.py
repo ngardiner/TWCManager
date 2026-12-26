@@ -86,7 +86,7 @@ def test_expected_order_by_shape_policy_and_stop_mode(key):
     got = tuple(names(o.candidates(v, c, **kw)) for c, kw in ((C.SET_AMPS, {"amps": 4}), (C.STOP_CHARGING, {}), (C.START_CHARGING, {}), (C.WAKE, {}), (C.READ_CHARGE, {})))
     assert got == EXPECTED[key]
 
-def test_a_provider_without_a_table_is_suppressed_by_locality():          # pre-flight M5
+def test_a_provider_without_a_table_is_suppressed_by_locality():
     m = master({"commandPolicy": "ble_only"}); s = Suppressions(m)
     assert s.suppressed(Mock(local=False, SUPPRESSED=None, name="X"), C.SET_AMPS)
     assert s.suppressed(Mock(spec=["name"], name="X"), C.SET_AMPS)                 # no local and no table at all: cloud, fails closed
@@ -119,7 +119,7 @@ def test_a_403_on_wake_refuses_wakes_only(requests_mock, monkeypatch):     # pai
     assert p.wake(VIN) == O.Outcome(O.UNREACHABLE, "wake refused") and len(calls(requests_mock, "wake_up")) == 1
     free = len(calls(requests_mock, "/vehicles/" + VIN)); clk.t += 4000
     assert p.wake(VIN) == O.Outcome(O.UNREACHABLE, "wake refused") and len(calls(requests_mock, "wake_up")) == 1
-    assert len(calls(requests_mock, "/vehicles/" + VIN)) == free + 1                               # the free online check runs first (Task 9 carry b)
+    assert len(calls(requests_mock, "/vehicles/" + VIN)) == free + 1                               # the free online check runs first
     assert O.isNotSent(O.Outcome(O.UNREACHABLE, "wake refused"))
     assert p.setAmps(VIN, 10).kind == O.DONE and api.fleetSlot.usable("command") and p.ready(reg.get(VIN), C.STOP_CHARGING)
     requests_mock.get(re.compile(r".*/api/1/vehicles/%s$" % VIN), json={"response": {"state": "online"}}); clk.t += 4000
@@ -128,7 +128,7 @@ def test_a_403_on_wake_refuses_wakes_only(requests_mock, monkeypatch):     # pai
 
 @pytest.fixture(autouse=True)
 def awake_car(request):
-    # The Fleet stop asks the free online check first (Task 12a N2): the car is online
+    # The Fleet stop asks the free online check first: the car is online
     if "requests_mock" in request.fixturenames:
         request.getfixturevalue("requests_mock").get(re.compile(r".*/api/1/vehicles/5YJ3E1EA1KF000001$"), json={"response": {"state": "online"}})
 

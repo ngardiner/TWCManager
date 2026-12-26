@@ -32,7 +32,7 @@ def test_candidates_require_readiness_and_ordered_requires_availability():
     f = fleet(); f.available = lambda cap: cap != C.SET_AMPS
     assert order(master(), f).ordered(C.SET_AMPS) == [] and [p.name for p in order(master(), f).ordered(C.WAKE)] == ["FleetAPI"]
 
-def test_default_fleet_amps_rule_uses_target_and_range():      # Review Focus 3
+def test_default_fleet_amps_rule_uses_target_and_range():
     o = order(master(), twc(), fleet())
     assert [p.name for p in o.candidates(None, C.SET_AMPS)] == ["Gen2TWC"]           # unknown target: local path exists
     assert [p.name for p in o.candidates(None, C.SET_AMPS, amps=10)] == ["Gen2TWC"]  # covered: Fleet dropped
@@ -45,7 +45,7 @@ def test_ble_only_suppresses_remote_commands_not_reads():
     assert [p.name for p in o.ordered(C.SET_AMPS)] == ["TeslaBLE"]
     assert [p.name for p in o.ordered(C.READ_CHARGE)] == ["TeslaBLE", "FleetAPI", "HomeAssistant"]
 
-def test_api_only_suppresses_ble_for_everything(caplog):        # Review Focus 1
+def test_api_only_suppresses_ble_for_everything(caplog):
     m = master({"commandPolicy": "api_only"}); o = order(m, ble(), fleet())
     assert [p.name for p in o.ordered(C.SET_AMPS)] == ["FleetAPI"]
     assert [p.name for p in o.ordered(C.READ_CHARGE)] == ["FleetAPI"]
@@ -63,7 +63,7 @@ def test_explicit_suppressions_per_provider_and_capability():
     assert o.ordered(C.SET_AMPS) == [] and [p.name for p in o.ordered(C.WAKE)] == ["FleetAPI"]
 
 @pytest.mark.parametrize("bad", ["x", ["FleetAPI"], {"FleetAPI": "setAmps"}, {"Nope": ["setAmps"]}, {"FleetAPI": ["fly"]}, {"FleetAPI": [3]}])
-def test_malformed_suppressions_are_ignored(bad):                 # Review Focus 4
+def test_malformed_suppressions_are_ignored(bad):
     o = order(master({"providerSuppressions": bad}), fleet())
     assert [p.name for p in o.ordered(C.SET_AMPS)] == ["FleetAPI"]
 
@@ -84,11 +84,11 @@ def test_debug_command_goes_through_the_order():
     assert o.debugCommand("wakeVehicle", "5YJ3E1EA1KF000009", "{}") is False and o.debugCommand("honk", VIN, "{}") is False
     assert len(f.calls) == 3
 
-def test_debug_command_without_a_reconciler_submits_nothing():          # until Task 11 wires it (ledger L35)
+def test_debug_command_without_a_reconciler_submits_nothing():
     m = master(); m.vehicleRegistry.getOrCreate(VIN, "t"); m.reconciler = None; f = fleet(); o = order(m, f)
     assert o.debugCommand("wakeVehicle", VIN, "{}") is False and f.calls == []
 
-@pytest.mark.parametrize("params", ['{"charge_rate": "inf"}', '{"charge_rate": 1e999}', '{"charge_rate": "-inf"}', '{"charge_rate": "lots"}', '{"charge_rate": null}', '{"charge_rate": NaN}'])   # and garbage (12b deleted-test PARTIAL)
+@pytest.mark.parametrize("params", ['{"charge_rate": "inf"}', '{"charge_rate": 1e999}', '{"charge_rate": "-inf"}', '{"charge_rate": "lots"}', '{"charge_rate": null}', '{"charge_rate": NaN}'])   # and garbage
 def test_debug_command_refuses_an_infinite_rate(params):
     m = master(); m.vehicleRegistry.getOrCreate(VIN, "t"); f = fleet(); o = order(m, f)
     assert o.debugCommand("setChargeRate", VIN, params) is False and f.calls == []
@@ -100,7 +100,7 @@ def test_debug_command_tries_each_provider_once():
     assert o.debugCommand("wakeVehicle", VIN, "{}") is True and b.calls == [("wake", VIN)] and f.calls == []
     assert o.debugCommand("setChargeRate", VIN, '{"charge_rate": 3}') is True and b.calls[1:] == [("setAmps", VIN, 3)] and f.calls == []
 
-def test_debug_set_charge_rate_reaches_fleet_past_a_covering_twc():         # M1
+def test_debug_set_charge_rate_reaches_fleet_past_a_covering_twc():
     # As a lift: the TWC cannot lift the car's own limit
     m = workers_master(); f = fleet(); f._result = O.Outcome(O.DONE)
     t = twc(); t.module = None                      # as Gen2TWCProvider: never written from the HTTP thread

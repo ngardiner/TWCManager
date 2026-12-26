@@ -94,7 +94,7 @@ def test_a_car_only_ble_can_serve_is_writable_over_ble():
         e = VehicleEndpoint(car(m, VIN1), m.providerOrder, m)
         assert not e.isReadOnly and provider(e) == "TeslaBLE"
 
-# Coverage carried over from the old TeslaAPI controller tests
+# Blind spots, hidden cars and sleep
 
 def test_a_failed_scan_fails_closed():
     m = master({}, fleet()); car(m, VIN1)
