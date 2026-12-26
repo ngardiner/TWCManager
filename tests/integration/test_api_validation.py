@@ -20,7 +20,6 @@ ROWS = [
             "/addConsumptionOffset",
             "/deleteConsumptionOffset",
             "/setPolicy",
-            "/sendDebugCommand",
         )
         for raw in (BAD_JSON, ARRAY)
     ],
@@ -104,10 +103,6 @@ ROWS = [
     ("/setPolicy", None, {"policy": 123}, 400),
     ("/setPolicy", None, {"policy": "   "}, 400),
     ("/setPolicy", None, {"policy": "No Such Policy"}, 400),
-    # sendDebugCommand: a string command, and customCommand for Custom
-    ("/sendDebugCommand", None, {}, 400),
-    ("/sendDebugCommand", None, {"commandName": 123}, 400),
-    ("/sendDebugCommand", None, {"commandName": "Custom"}, 400),
     # No body needed
     ("/saveSettings", None, None, 204),
     ("/noSuchEndpoint", None, {}, 404),

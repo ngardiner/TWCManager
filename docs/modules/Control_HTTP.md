@@ -60,7 +60,6 @@ The following API endpoints exist:
 | getConfig                | GET    | Provides the current configuration                |
 | [getConsumptionOffsets](control_HTTP_API/getConsumptionOffsets.md) | GET | List configured offsets               |
 | getHistory               | GET  | Provides the charging history of the last two days, in 5 minute steps |
-| getLastTWCResponse       | GET  | Provides the last response to a debug command      |
 | getPolicy                | GET  | Provides the policy configuration                 |
 | [getPolicyState](control_HTTP_API/getPolicyState.md) | GET | Provides the active policy and whether each policy's conditions hold now |
 | getSlaveTWCs             | GET  | Provides a list of connected Slave TWCs and their state |
@@ -69,7 +68,6 @@ The following API endpoints exist:
 | [getVehicle](control_HTTP_API/getVehicle.md) | GET | Provides one vehicle, by VIN, as its page shows it |
 | [getVehicles](control_HTTP_API/getVehicles.md) | GET | Provides every known vehicle, as the Vehicles page shows them |
 | [saveSettings](control_HTTP_API/saveSettings.md)         | POST | Saves settings to settings file |
-| sendDebugCommand         | POST | Sends a debug command to the TWCs (used by the Debug page) |
 | [sendStartCommand](control_HTTP_API/sendStartCommand.md) | POST | Sends the Start command to all Slave TWCs    |
 | sendTeslaAPICommand      | POST | Sends a vehicle command through the command order, for the car named by `vehicleVIN` (used by the Debug page) |
 | setLatLon                | POST | Sets the home location (`lat`, `lon`)              |

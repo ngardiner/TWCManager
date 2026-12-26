@@ -138,7 +138,6 @@ class TWCMaster:
     lastkWhMessage = time.time()
     lastkWhPoll = 0
     lastSaveFailed = 0
-    lastTWCResponseMsg = None
     lastUpdateCheck = 0
     limitAmpsToDivideAmongSlaves = 0
     masterTWCID = ""

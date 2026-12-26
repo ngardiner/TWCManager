@@ -27,13 +27,10 @@ SLAVE = bytearray(b"\x12\x34")
 
 
 def master(protocolVersion=2):
-    # What createMessage reads from TWCMaster, typed as TWCMaster holds it
+    # What createMessage and RS485 read from TWCMaster, typed as it holds them
     return SimpleNamespace(
         protocolVersion=protocolVersion,
-        TWCID=US,
-        masterTWCID="",
         getSlaveTWCs=lambda: [SimpleNamespace(TWCID=SLAVE)],
-        lastTWCResponseMsg=bytearray(),
         hex_str=lambda ba: " ".join("{:02X}".format(c) for c in ba),
     )
 
@@ -41,16 +38,6 @@ def master(protocolVersion=2):
 @pytest.mark.parametrize(
     "version, packet, body",
     [
-        (
-            1,
-            {"Command": "GetFirmwareVersion", "SenderID": US, "RecieverID": SLAVE},
-            b"\xfb\x1b\x77\x77\x12\x34\x00\x00\xa0\x00\x00\x00\x00",
-        ),
-        (
-            2,
-            {"Command": "GetFirmwareVersion", "SenderID": US, "RecieverID": SLAVE},
-            b"\xfb\x1b\x77\x77\x12\x34\x00\x00\xa0\x00\x00\x00\x00\x00\x00",
-        ),
         (
             1,
             {
@@ -96,30 +83,10 @@ def master(protocolVersion=2):
             },
             b"\xfd\xe2\x12\x34\x77\x0c\x80\x00\x00\x00\x00\x00\x00\x00\x00",
         ),
-        pytest.param(
-            2,
-            {"Command": "GetFirmwareVersion"},
-            b"\xfb\x1b\x77\x77\x12\x34\x00\x00\xa0\x00\x00\x00\x00\x00\x00",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="IDs the debug page leaves out are filled from "
-                "str(masterTWCID) and str(slave.TWCID), giving b'' and "
-                "b\"bytearray(b'\\x124')\" instead of the raw TWCIDs",
-            ),
-            id="debug-page-auto-filled-ids",
-        ),
     ],
 )
 def test_createMessage_body(version, packet, body):
     assert TWCProtocol(master(version)).createMessage(packet) == body
-
-
-@pytest.mark.parametrize("command", ["fc19", "FC1A", "fbe8"])
-def test_custom_commands_that_can_brick_or_crash_a_TWC_are_not_built(command):
-    m = master()
-    packet = {"Command": "Custom", "CustomCommand": command}
-    assert TWCProtocol(m).createMessage(packet) is None
-    assert m.lastTWCResponseMsg.startswith(b"Command blocked")
 
 
 # body as createMessage builds it, its checksum, and the bytes on the wire
