@@ -1,0 +1,1 @@
+Refuse out-of-range settings from the web pages, HTTP API and MQTT, and clamp them in settings.json; `/api/setSetting` now sets only settings those pages control. Fix MQTT `nonScheduledAction` 2 (Do not Charge) leaving the car charging.

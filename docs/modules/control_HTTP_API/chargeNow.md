@@ -15,7 +15,7 @@ The chargeNow API command should be accompanied by a JSON-formatted request payl
 }
 ```
 
-This would instruct TWCManager to charge for 1 hour at 8A.
+This would instruct TWCManager to charge for 1 hour at 8A. The rate is shared by all TWCs, and can be up to `wiringMaxAmpsAllTWCs`; a higher rate is answered with HTTP 400, and charging continues as before.
 
 An example of how to call this function via cURL is:
 

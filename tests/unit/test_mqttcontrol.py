@@ -20,7 +20,7 @@ INITIAL = {
     "chargeNowAmps": 5,
     "chargeNowTimeEnd": 500,
     "nonScheduledAmpsMax": 10,
-    "nonScheduledAction": 2,
+    "nonScheduledAction": 1,
 }
 
 
@@ -87,8 +87,8 @@ def send(onMessage, topic, payload):
             "1,0",
             {"chargeNowAmps": 1, "chargeNowTimeEnd": 1000.0},
         ),
-        # Above maxAmpsPerTWC but below the wiring limit master would allow
-        ("twc/control/chargeNow", "33,60", {}),
+        # Charge Now amps are shared by all TWCs: wiringMaxAmpsAllTWCs is 80
+        ("twc/control/chargeNow", "81,60", {}),
         ("twc/control/chargeNow", "0,60", {}),
         ("twc/control/chargeNow", "24,-1", {}),
         ("twc/control/chargeNow", "abc,60", {}),
@@ -99,7 +99,12 @@ def send(onMessage, topic, payload):
         ("twc/control/nonScheduledAmpsMax", "81", {}),
         ("twc/control/nonScheduledAmpsMax", "-1", {}),
         ("twc/control/nonScheduledAmpsMax", "x", {}),
-        ("twc/control/nonScheduledAction", "1", {"nonScheduledAction": 1}),
+        # Do not Charge stops the car only with a non-scheduled rate of 0
+        (
+            "twc/control/nonScheduledAction",
+            "2",
+            {"nonScheduledAction": 2, "nonScheduledAmpsMax": 0},
+        ),
         ("twc/control/nonScheduledAction", "3", {"nonScheduledAction": 3}),
         ("twc/control/nonScheduledAction", "0", {}),
         ("twc/control/nonScheduledAction", "4", {}),

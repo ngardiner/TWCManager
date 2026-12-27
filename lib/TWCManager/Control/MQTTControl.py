@@ -94,30 +94,14 @@ class MQTTControl:
                 try:
                     amps = int(plsplit[0])
                     seconds = int(plsplit[1])
-
-                    # Validate amps: must be between 1 and maxAmpsPerTWC
-                    maxAmps = self.configConfig.get("maxAmpsPerTWC", 32)
-                    if amps < 1 or amps > maxAmps:
-                        logger.warning(
-                            f"MQTT chargeNow rejected: amps {amps} out of valid range [1, {maxAmps}]"
-                        )
-                        return
-
-                    # Validate seconds: must be positive
-                    if seconds < 0:
-                        logger.warning(
-                            f"MQTT chargeNow rejected: seconds {seconds} must be non-negative"
-                        )
-                        return
-
-                    self.master.setChargeNowAmps(amps)
+                    if amps < 1 or seconds < 0:
+                        raise ValueError("amps must be positive, seconds not negative")
+                    self.master.setSettings({"chargeNowAmps": amps})
                     self.master.setChargeNowTimeEnd(seconds)
                     self.master.getModuleByName("Policy").applyPolicyImmediately()
                     self.master.queue_background_task({"cmd": "saveSettings"})
                 except ValueError as e:
-                    logger.warning(
-                        f"MQTT chargeNow command failed: invalid format - {str(e)}"
-                    )
+                    logger.warning(f"MQTT chargeNow rejected: {e}")
             else:
                 logger.info(
                     "MQTT chargeNow command failed: Expecting comma seperated string in format amps,seconds"
@@ -140,20 +124,11 @@ class MQTTControl:
                 "MQTT Message called nonScheduledAmpsMax with payload " + payload,
             )
             try:
-                amps = int(payload)
-                maxAmps = self.configConfig.get("wiringMaxAmpsAllTWCs", 32)
-                if amps < 0 or amps > maxAmps:
-                    logger.warning(
-                        f"MQTT nonScheduledAmpsMax rejected: {amps} out of valid range [0, {maxAmps}]"
-                    )
-                    return
-                self.master.setNonScheduledAmpsMax(amps)
+                self.master.setSettings({"nonScheduledAmpsMax": payload})
                 self.master.getModuleByName("Policy").applyPolicyImmediately()
                 self.master.queue_background_task({"cmd": "saveSettings"})
             except ValueError as e:
-                logger.warning(
-                    f"MQTT nonScheduledAmpsMax command failed: invalid value - {str(e)}"
-                )
+                logger.warning(f"MQTT nonScheduledAmpsMax rejected: {e}")
 
         if message.topic == self.topicPrefix + "/control/nonScheduledAction":
             payload = str(message.payload.decode("utf-8"))
@@ -162,20 +137,11 @@ class MQTTControl:
                 "MQTT Message called nonScheduledAction with payload " + payload,
             )
             try:
-                action = int(payload)
-                if action not in (1, 2, 3):
-                    logger.warning(
-                        f"MQTT nonScheduledAction rejected: {action} must be 1 (fixed rate), 2 (do not charge), or 3 (track green energy)"
-                    )
-                    return
-                with self.master.settingsLock:
-                    self.master.settings["nonScheduledAction"] = action
+                self.master.setSettings({"nonScheduledAction": payload})
                 self.master.getModuleByName("Policy").applyPolicyImmediately()
                 self.master.queue_background_task({"cmd": "saveSettings"})
             except ValueError as e:
-                logger.warning(
-                    f"MQTT nonScheduledAction command failed: invalid value - {str(e)}"
-                )
+                logger.warning(f"MQTT nonScheduledAction rejected: {e}")
 
     def mqttSubscribe(self, client, userdata, mid, reason_codes, properties=None):
         logger.info("Subscribe operation completed with mid " + str(mid))

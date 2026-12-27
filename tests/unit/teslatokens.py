@@ -104,6 +104,9 @@ class FakeMaster:
     def queue_background_task(self, task):
         self.tasks.append(task)
 
+    def setSettings(self, values):
+        self.settings.update(values)
+
     def getHomeLatLon(self):
         return (37.0, -122.0)
 

@@ -424,7 +424,7 @@ class TestSettingsInitialization:
     def test_cancel_charge_now_clears_values(self, master):
         """Test that cancelChargeNow clears settings."""
         # First set charge now
-        master.setChargeNowAmps(32)
+        master.setSettings({"chargeNowAmps": 32})
         master.setChargeNowTimeEnd(3600)
         assert master.settings["chargeNowAmps"] == 32
         
@@ -433,41 +433,6 @@ class TestSettingsInitialization:
         
         assert master.settings["chargeNowAmps"] == 0
         assert master.settings["chargeNowTimeEnd"] == 0
-
-
-class TestSettingsEdgeCases:
-    """Test edge cases in settings handling."""
-    
-    @pytest.fixture
-    def mock_config(self):
-        """Create a mock configuration."""
-        return {
-            "config": {
-                "subtractChargerLoad": False,
-                "treatGenerationAsGridDelivery": False,
-                "wiringMaxAmpsAllTWCs": 80,
-                "settingsPath": "/tmp/test_settings",
-            }
-        }
-    
-    @pytest.fixture
-    def master(self, mock_config):
-        """Create a TWCMaster instance for testing."""
-        from TWCManager.TWCMaster import TWCMaster
-        master = TWCMaster("AB", mock_config)
-        master.registerModule = Mock()
-        master.getModuleByName = Mock(return_value=Mock(allEVSEs=[]))
-        master.getModulesByType = Mock(return_value=[])
-        return master
-    
-    @pytest.mark.parametrize("amps, kept", [(0, 0), (80, 80), (81, 16), (-1, 16)])
-    def test_charge_now_amps_outside_zero_to_the_wiring_maximum_are_refused(
-        self, master, amps, kept
-    ):
-        # wiringMaxAmpsAllTWCs is 80; a refused value keeps the 16 A set before
-        master.settings["chargeNowAmps"] = 16
-        master.setChargeNowAmps(amps)
-        assert master.settings["chargeNowAmps"] == kept
 
 
 class TestSubtractChargerLoadGetMaxAmps:
