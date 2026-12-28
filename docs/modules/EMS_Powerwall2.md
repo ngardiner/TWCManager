@@ -18,13 +18,26 @@ Given the location of the Powerwall in the home electrical system, it is highly 
 }
 ```
 
+### Grid limit
+
+If you set `maxAmpsAllowedFromGrid`, TWCManager holds it at the Powerwall's grid meter:
+
+* When the Powerwall charges from the grid, the cars get less current. If less than `minAmpsPerTWC` is left, they slow to that minimum, then stop if the shortage lasts `startStopDelay` seconds.
+* When the Powerwall discharges, the cars get more current, because less of the house's load comes from the grid. When the Powerwall stops discharging, the draw can go over the limit until the next policy check (30 seconds by default) slows the cars.
+
+Set `subtractChargerLoad` to `true`, as above. Without it, the cars' own draw counts as the house's, and they get less current than the limit allows.
+
+The load history that [plans late starts](../Scheduling.md) records the same grid draw.
+
+Track Green Energy does not use the grid meter.
+
 ### Status
 
 | Detail          | Value                                         |
 | --------------- | --------------------------------------------- |
 | **Module Name** | Powerwall2                                    |
 | **Module Type** | Energy Management System (EMS)                |
-| **Features**    | Consumption, Generation, Grid Status, Voltage |
+| **Features**    | Consumption, Generation, Grid Meter, Grid Status, Voltage |
 | **Status**      | Implemented, *untested*                       |
 
 ## Configuration

@@ -57,7 +57,7 @@ An EMS module reads your solar inverter or energy meter. It is optional.
 * **Without an EMS:** Scheduled Charging, Charge Now and the Non-Scheduled charge rate all work, but there is no solar charging.
 * **With an EMS:** Track Green Energy charges from your solar generation. If the EMS also reads your house's consumption:
    * charging uses only the surplus your house doesn't use;
-   * `maxAmpsAllowedFromGrid` in config.json can cap what charging draws from the grid outside solar charging;
+   * `maxAmpsAllowedFromGrid` in config.json can cap what the house and charging together draw from the grid outside solar charging. A home battery counts only with the [Powerwall 2 module](modules/EMS_Powerwall2.md#grid-limit), which reads the grid meter;
    * if your meter counts the cars' charging too, `subtractChargerLoad` in config.json keeps it from counting as house load, for Gen2 and Gen3 Wall Connectors and cars on other charging stations alike;
    * TWCManager notices a car starting or stopping on a charging station it doesn't control, from the jump in your house's load (1.4.1; `emsTrigger` under [Vehicle watch](Settings.md#consumption-step)).
 

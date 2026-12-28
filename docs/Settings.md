@@ -195,6 +195,8 @@ The Vehicles page shows, for each car, whether it is watched (and if not, why), 
 
 Consumption Offsets are values which are applied to the Consumption value retrieved from EMS modules. Consumption Offsets can be either positive or negative values, and are often used to control the behaviour of TWCManager by making it appear as though the consumption is higher or lower than it is, or allows specifying an average consumption value for installations where it is not possible to query consumption data.
 
+Consumption Offsets do not change the grid limit (`maxAmpsAllowedFromGrid`) when the EMS module reads the grid meter, as the [Powerwall 2 module](modules/EMS_Powerwall2.md#grid-limit) does.
+
 The value supplied can be:
 
    * Expressed in Amps. This is internally converted into watts by TWCManager, by multiplying with the current grid voltage, meaning the actual applied value of this offset will vary with voltage variations.

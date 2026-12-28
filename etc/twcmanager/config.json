@@ -35,7 +35,13 @@
         # If you would like to limit the overall grid draw (chargers and house combined),
         # set maxAmpsAllowedFromGrid to the maximum number of amps you want to draw from
         # the grid.  This is useful if you have a limited power connection to your house
-        # and you want to make sure you don't exceed it.
+        # and you want to make sure you don't exceed it. It does not apply to Track Green
+        # Energy.
+        # With the Powerwall2 EMS module, the limit is held at the grid meter, so a home
+        # battery charging from the grid leaves less for the cars, and one discharging
+        # leaves more. Other EMS modules hold it against the house's consumption less
+        # solar generation, which leaves a home battery out.
+        # Set subtractChargerLoad to true if your meter counts the cars' charging.
         #"maxAmpsAllowedFromGrid": 6,
 
 

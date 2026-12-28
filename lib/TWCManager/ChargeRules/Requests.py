@@ -7,10 +7,10 @@ target, so a moving estimate of its need never stops and restarts it.
 Latches live in settings, which loadSettings replaces after the master is
 built, so they are read afresh each pass.
 
-House load comes and goes, so a start is also planned against the house's
-own draw at the same time on each of the last two days, kept in settings as
-a mean per 15-minute slot. The draw, not what a grid limit left, so the
-history holds when the limit changes.
+House load comes and goes, so a start is also planned against the net load
+the grid limit is held against (getNetLoadAmps) at the same time on each of
+the last two days, kept in settings as a mean per 15-minute slot. The load,
+not what a grid limit left, so the history holds when the limit changes.
 """
 
 import datetime
