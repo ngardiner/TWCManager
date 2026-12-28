@@ -132,6 +132,9 @@ class TWCMaster:
     consumptionValues = {}
     consumptionAmpsValues = {}
     generationValues = {}
+    # By EMS module that reads the grid meter: (the watts it showed, those
+    # less the EVSEs' own)
+    gridReadings = {}
     # What the house's draw leaves of maxAmpsAllowedFromGrid (the wiring's
     # amps when that is not set); None until first measured
     gridAllowanceAmps = None
@@ -183,6 +186,7 @@ class TWCMaster:
         self.modules = {}
         self.consumptionValues, self.generationValues = {}, {}
         self.consumptionAmpsValues = {}
+        self.gridReadings = {}
         self.slaveTWCRoundRobin = []
         self.slaveTWCs = {}
         # RS-485 messages from any thread, sent by the serial loop between
@@ -496,6 +500,11 @@ class TWCMaster:
                     module["name"], module["ref"].getConsumptionAmps()
                 )
             self.setGeneration(module["name"], module["ref"].getGeneration())
+            self.setGridReading(
+                module["name"],
+                float(getattr(module["ref"], "importW", 0))
+                - float(getattr(module["ref"], "exportW", 0)),
+            )
         # The watch reads what was just polled; its fault costs nothing else
         try:
             if self.watch:
@@ -1133,7 +1142,7 @@ class TWCMaster:
         return float(generationOffset)
 
     def getGridRoom(self, targetA, loadA):
-        # What a grid target leaves for charging over the house's net load
+        # What a grid target leaves for charging over a net load
         availableA = targetA - loadA
         return max(availableA / self.getRealPowerFactor(availableA), 0)
 
@@ -1145,7 +1154,17 @@ class TWCMaster:
         latlon[1] = float(self.settings.get("homeLon", 10000))
         return latlon
 
+    def getHouseLoadAmps(self):
+        # The house's draw less the EVSEs', net of solar; negative exporting
+        watts = self.getGenerationOffset() - self.getGeneration()
+        return self.convertWattsToAmps(watts)
+
     def getMaxAmpsForTargetGridUsage(self, targetA=0):
+        # A grid limit is held at the grid meter where an EMS reads it. A green
+        # target is not: a battery discharging would pass for solar surplus
+        if targetA and self.gridReadings:
+            return round(self.getGridRoom(targetA, self.getNetLoadAmps()), 2)
+
         # Calculate our current generation and consumption in amps
         generationA = float(self.convertWattsToAmps(self.getGeneration()))
         consumptionA = float(self.getConsumptionAmps())
@@ -1181,13 +1200,18 @@ class TWCMaster:
         newOffer = currentOffer + availableA
 
         # Offer the smaller of that and the *de novo* figure, not below zero
-        amps = max(min(newOffer, self.getGridRoom(targetA, self.getNetLoadAmps())), 0)
+        amps = max(min(newOffer, self.getGridRoom(targetA, self.getHouseLoadAmps())), 0)
         return round(amps, 2)
 
     def getNetLoadAmps(self):
-        # The house's draw less the EVSEs', net of solar; negative exporting
-        watts = self.getGenerationOffset() - self.getGeneration()
-        return self.convertWattsToAmps(watts)
+        # What all but the EVSEs draws from the grid; negative exporting. Only
+        # the grid meter sees a home battery charge or discharge, so without
+        # one this is the house's load. Consumption offsets stand in for load
+        # an EMS cannot see, and the grid meter sees it all
+        readings = list(self.gridReadings.values())
+        if not readings:
+            return self.getHouseLoadAmps()
+        return self.convertWattsToAmps(sum(load for _, load in readings))
 
     def getSlaveByID(self, twcid):
         return self.slaveTWCs[twcid]
@@ -2083,6 +2107,19 @@ class TWCMaster:
         if value < 0:
             value = -value
         self.generationValues[source] = value
+
+    def setGridReading(self, source, watts):
+        # watts: importW less exportW. Modules that read no grid meter leave
+        # both at 0, so a source counts once it has shown anything else.
+        # A value that has not moved is taken as the same reading, cached or
+        # left by a meter that stopped answering. The EVSEs' draw comes off as
+        # a reading arrives: off an older one, a car that has since started
+        # would look like a battery discharging, and lift the limit
+        last = self.gridReadings.get(source)
+        if watts == (last[0] if last else 0):
+            return
+        load = watts - (self.getChargerLoad() if self.subtractChargerLoad else 0)
+        self.gridReadings[source] = (watts, load)
 
     def setHomeLat(self, lat):
         with self.settingsLock:

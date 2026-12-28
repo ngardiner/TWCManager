@@ -13,7 +13,7 @@ description: Add a TWCManager module (an EMS energy source, a Pricing source, a 
 
    | Type | The core calls |
    |---|---|
-   | EMS | `getConsumption()`, `getGeneration()` in watts, and `getConsumptionAmps()` if present (`TWCMaster.pollEMS`) |
+   | EMS | `getConsumption()`, `getGeneration()` in watts, and `getConsumptionAmps()` if present. A module that reads the grid meter sets `importW` and `exportW`, in watts, and `maxAmpsAllowedFromGrid` is then held against them (`TWCMaster.pollEMS`) |
    | Pricing | `getCapabilities()`, `getImportPrice()`, `getExportPrice()`, `update()`. A forecast source subclasses `ForecastingPricing` in `Pricing/Forecast.py` |
    | Status | `setStatus(twcid, key_underscore, key_camelcase, value, unit)` |
    | Vehicle | `providers()`. Read `lib/TWCManager/Vehicle/AGENTS.md` first. A Vehicle module changes how cars are read and commanded: agree the design with the person you work for before you write it |
